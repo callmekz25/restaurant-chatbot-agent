@@ -1,0 +1,116 @@
+"""Progressive-disclosure Agent & Skill loader reading from restaurant-api/harness/.
+
+Zero hardcoded prompt instructions in Python: `harness/AGENTS.md` is the single
+source of truth, with `{{SUBAGENTS_INDEX}}` and `{{SKILLS_INDEX}}` filled
+dynamically using metadata only (name + role/description).
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.core.config import BASE_DIR
+
+HARNESS_ROOT = BASE_DIR / "harness"
+AGENTS_MD_PATH = HARNESS_ROOT / "AGENTS.md"
+ROOT_AGENT = "orchestrator"
+
+
+def _parse_frontmatter(raw: str) -> tuple[dict[str, Any], str]:
+    """Minimal YAML-subset parser: `key: value`, folded blocks (`>-`, `>`, `|`) and `- item` lists."""
+    if not raw.startswith("---"):
+        return {}, raw.strip()
+    parts = raw.split("---", 2)
+    if len(parts) < 3:
+        return {}, raw.strip()
+    meta_raw, body = parts[1], parts[2].strip()
+    meta: dict[str, Any] = {}
+    current_key: str | None = None
+    block_style: str | None = None  # ">" folded | "|" literal | "list"
+    buffer: list[str] = []
+
+    def flush() -> None:
+        nonlocal current_key, block_style, buffer
+        if current_key is not None and block_style in (">", "|"):
+            joiner = " " if block_style == ">" else "\n"
+            meta[current_key] = joiner.join(buffer).strip()
+        current_key, block_style, buffer = None, None, []
+
+    for line in meta_raw.splitlines():
+        if not line.strip():
+            continue
+        indented = line[:1] in (" ", "\t")
+        if indented and current_key is not None:
+            stripped = line.strip()
+            if block_style == "list" or stripped.startswith("- "):
+                if not isinstance(meta.get(current_key), list):
+                    meta[current_key] = []
+                meta[current_key].append(stripped[2:].strip() if stripped.startswith("- ") else stripped)
+                block_style = "list"
+            else:
+                buffer.append(stripped)
+            continue
+        flush()
+        if ":" in line:
+            k, v = line.split(":", 1)
+            k, v = k.strip(), v.strip()
+            if v in (">-", ">", "|", "|-"):
+                current_key, block_style = k, v[0]
+            elif not v:
+                current_key, block_style = k, "list"
+                meta[k] = []
+            else:
+                meta[k] = v
+    flush()
+    return meta, body
+
+
+def _load_dir(subdir: str, pattern: str = "*.md") -> dict[str, dict[str, Any]]:
+    """Đọc các file markdown trong `harness/<subdir>/` khớp `pattern` thành `{name: {name, path, meta, body}}`."""
+    folder = HARNESS_ROOT / subdir
+    items: dict[str, dict[str, Any]] = {}
+    for md_file in sorted(folder.glob(pattern)):
+        meta, body = _parse_frontmatter(md_file.read_text(encoding="utf-8"))
+        default_name = md_file.parent.name if md_file.name.upper() == "SKILL.MD" else md_file.stem
+        name = str(meta.get("name", default_name))
+        items[name] = {"name": name, "path": str(md_file.relative_to(BASE_DIR)), "meta": meta, "body": body}
+    return items
+
+
+def load_agents(include_root: bool = False) -> dict[str, dict[str, Any]]:
+    """Nạp agent trong `harness/agents/`. Mặc định chỉ trả subagent; `include_root=True` kèm `orchestrator`."""
+    agents = _load_dir("agents")
+    if include_root:
+        return agents
+    return {name: doc for name, doc in agents.items() if name != ROOT_AGENT}
+
+
+def load_skills() -> dict[str, dict[str, Any]]:
+    """Nạp skill theo chuẩn `harness/skills/<ten-skill>/SKILL.md`."""
+    return _load_dir("skills", "*/SKILL.md")
+
+
+def _format_index(items: dict[str, dict[str, Any]], empty_label: str) -> str:
+    """Tạo danh mục metadata gồm tên và mô tả cho system prompt."""
+    if not items:
+        return f"- ({empty_label})"
+    lines = []
+    for item in items.values():
+        meta = item["meta"]
+        desc = meta.get("description") or meta.get("role", "")
+        lines.append(f"- `{item['name']}`: {desc}")
+    return "\n".join(lines)
+
+
+def build_harness_system_prompt() -> str:
+    """Nạp `harness/AGENTS.md` và điền các placeholder orchestrator, danh mục agent, danh mục skill."""
+    template = AGENTS_MD_PATH.read_text(encoding="utf-8") if AGENTS_MD_PATH.exists() else ""
+    root = load_agents(include_root=True).get(ROOT_AGENT)
+    placeholders = {
+        "{{ORCHESTRATOR_INSTRUCTIONS}}": root["body"] if root else "",
+        "{{SUBAGENTS_INDEX}}": _format_index(load_agents(), "Không có subagent"),
+        "{{SKILLS_INDEX}}": _format_index(load_skills(), "Không có skill"),
+    }
+    prompt = template
+    for key, value in placeholders.items():
+        prompt = prompt.replace(key, value)
+    return prompt.strip()

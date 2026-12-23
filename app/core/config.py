@@ -1,0 +1,50 @@
+"""Application settings loaded from environment variables and .env file."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+DATA_DIR = BASE_DIR / "data"
+ENV_PATH = BASE_DIR / ".env"
+POLICY_DIR = BASE_DIR / "harness" / "policy"
+MENU_PATH = DATA_DIR / "menu.json"
+SQLITE_DB_PATH = DATA_DIR / "restaurant_bot.db"
+
+
+def _load_env_file() -> None:
+    if not ENV_PATH.exists():
+        return
+    for raw_line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str
+    app_version: str
+    llm_base_url: str
+    llm_model: str
+    llm_api_key: str
+    llm_timeout_sec: int
+
+    @property
+    def has_api_key(self) -> bool:
+        return bool(self.llm_api_key)
+
+
+def get_settings() -> Settings:
+    _load_env_file()
+    return Settings(
+        app_name="Restaurant Booking & Pre-Order Bot API",
+        app_version="0.3.0",
+        llm_base_url=os.getenv("LLM_BASE_URL", "https://api.nhubcode.io.vn/v1").rstrip("/"),
+        llm_model=os.getenv("LLM_MODEL", "deepseek-v4.1-flash-1214"),
+        llm_api_key=os.getenv("LLM_API_KEY", "").strip(),
+        llm_timeout_sec=int(os.getenv("LLM_TIMEOUT_SEC", "45")),
+    )
