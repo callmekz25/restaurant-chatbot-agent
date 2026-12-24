@@ -17,12 +17,11 @@ class CreateConversationRequest(BaseModel):
 
 class TraceStep(BaseModel):
     step_id: str
-    parent_id: str | None = None
     type: str
     name: str
     status: str
     duration_ms: float
-    evidence: str | None = None
+    usage: dict[str, Any] | None = None
     input: Any
     output: Any
     timestamp: str
@@ -32,6 +31,8 @@ class ExecutionTrace(BaseModel):
     stop_reason: str
     model: str
     total_duration_ms: float
+    total_tokens: int | None = None
+    usage: dict[str, Any] | None = None
     step_count: int
     steps: list[TraceStep]
 

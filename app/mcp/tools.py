@@ -66,12 +66,11 @@ def _require_active_and_confirmed(args: dict[str, Any], verb: str) -> tuple[dict
     return item, None
 
 
-def _enrich_preorders(preorders: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int, set[str]]:
-    """Khớp từng món đặt trước với thực đơn để gắn đơn giá, tạm tính và chất gây dị ứng."""
+def _enrich_preorders(preorders: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Khớp từng món đặt trước với thực đơn để gắn đơn giá, tạm tính và thành phần."""
     rag = get_rag_service()
     enriched: list[dict[str, Any]] = []
     total_vnd = 0
-    allergens: set[str] = set()
     for p in preorders:
         qty, name, note = int(p["quantity"]), str(p["item_name"]), str(p.get("note", ""))
         matched = rag.match_menu_item(name)
@@ -83,14 +82,13 @@ def _enrich_preorders(preorders: list[dict[str, Any]]) -> tuple[list[dict[str, A
                     "quantity": qty,
                     "unit_price_vnd": 0,
                     "subtotal_vnd": 0,
-                    "allergens": [],
+                    "ingredients": [],
                     "note": f"{note} (chưa có trong thực đơn, nhân viên sẽ xác nhận)".strip(),
                 }
             )
             continue
         price = int(matched.get("price_vnd", 0))
         total_vnd += price * qty
-        allergens.update(matched.get("allergens", []))
         enriched.append(
             {
                 "item_id": matched["item_id"],
@@ -98,11 +96,11 @@ def _enrich_preorders(preorders: list[dict[str, Any]]) -> tuple[list[dict[str, A
                 "quantity": qty,
                 "unit_price_vnd": price,
                 "subtotal_vnd": price * qty,
-                "allergens": matched.get("allergens", []),
+                "ingredients": matched.get("ingredients", []),
                 "note": note,
             }
         )
-    return enriched, total_vnd, allergens
+    return enriched, total_vnd
 
 
 # ── Tool handlers ────────────────────────────────────────────────────────────
@@ -131,7 +129,7 @@ def _tool_search_menu(args: dict[str, Any]) -> ToolResult:
             f"Không tìm thấy món ăn khớp với '{query}'.",
             "Thử tên món như 'lẩu thái', 'lẩu nấm chay', 'gỏi cuốn', 'cá lóc nướng'.",
         )
-    return _ok(backend=rag.backend_name, count=len(items), items=items)
+    return _ok(backend=getattr(rag, "last_menu_backend", rag.backend_name), count=len(items), items=items)
 
 
 def _tool_check_table_availability(args: dict[str, Any]) -> ToolResult:
@@ -139,10 +137,11 @@ def _tool_check_table_availability(args: dict[str, Any]) -> ToolResult:
 
 
 def _tool_create_reservation(args: dict[str, Any]) -> ToolResult:
-    preorders, total_vnd, allergens = _enrich_preorders(args.get("preorders") or [])
+    preorders, total_vnd = _enrich_preorders(args.get("preorders") or [])
     saved = repo.create_reservation(
         conversation_id=str(args["conversation_id"]),
         customer_name=str(args.get("customer_name") or "Khách hàng"),
+        phone_number=str(args.get("phone_number") or ""),
         date_time=str(args["date_time"]),
         party_size=int(args["party_size"]),
         area=str(args["area"]),
@@ -151,7 +150,6 @@ def _tool_create_reservation(args: dict[str, Any]) -> ToolResult:
     )
     return _ok(
         reservation=saved,
-        allergens_warning=sorted(allergens),
         deposit_policy_note=_deposit_note(saved["deposit_required"]),
     )
 
@@ -178,35 +176,6 @@ def _tool_cancel_reservation(args: dict[str, Any]) -> ToolResult:
         else "Đơn không có đặt cọc nên không phát sinh hoàn tiền."
     )
     return _ok(reservation=cancelled, refund_policy_note=refund_note)
-
-
-def _tool_update_reservation(args: dict[str, Any]) -> ToolResult:
-    item, err = _require_active_and_confirmed(args, "sửa")
-    if err:
-        return err
-    changes = {k: args[k] for k in ("date_time", "party_size", "area") if args.get(k) is not None}
-    if not changes:
-        return error_payload(
-            "INVALID_INPUT",
-            "Không có trường nào để thay đổi.",
-            "Truyền ít nhất một trong date_time, party_size, area.",
-            invalid_fields={"date_time": "Cần ít nhất một trường thay đổi."},
-        )
-    new = {**{k: item[k] for k in ("date_time", "party_size", "area")}, **changes}
-    if new["date_time"] != item["date_time"] or new["area"] != item["area"]:
-        if not repo.check_availability(**new)["available"]:
-            return error_payload(
-                "NO_AVAILABILITY",
-                f"Không còn bàn khu '{new['area']}' lúc '{new['date_time']}'.",
-                "Gọi check_table_availability với area='any' hoặc đề xuất khung giờ khác.",
-                retryable=False,
-            )
-    updated = repo.update_reservation(item["reservation_id"], **changes)
-    return _ok(
-        reservation=updated,
-        previous={k: item[k] for k in ("date_time", "party_size", "area", "deposit_required")},
-        deposit_policy_note=_deposit_note(updated["deposit_required"]),
-    )
 
 
 def _tool_get_conversation_history(args: dict[str, Any]) -> ToolResult:

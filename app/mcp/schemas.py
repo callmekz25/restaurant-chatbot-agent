@@ -93,7 +93,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 80,
-                    "description": "Thời gian đặt bàn, ví dụ 'Tối thứ 7 19:00' hoặc '2026-12-26 19:00'.",
+                    "description": "Thời gian đặt bàn theo định dạng YYYY-MM-DD HH:mm (24h), ví dụ '2026-12-26 19:00'.",
                 },
                 "party_size": {
                     "type": "integer",
@@ -119,14 +119,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["conversation_id", "date_time", "party_size", "area"],
+            "required": ["conversation_id", "date_time", "party_size", "area", "customer_name", "phone_number"],
             "properties": {
                 "conversation_id": _CONVERSATION_ID,
                 "date_time": {
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 80,
-                    "description": "Thời gian hẹn, ví dụ 'Tối thứ 7 19:00'.",
+                    "description": "Thời gian hẹn theo định dạng YYYY-MM-DD HH:mm (24h), ví dụ '2026-12-26 19:00'.",
                 },
                 "party_size": {
                     "type": "integer",
@@ -141,9 +141,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 },
                 "customer_name": {
                     "type": "string",
+                    "minLength": 1,
                     "maxLength": 80,
-                    "default": "Khách hàng",
-                    "description": "Tên người đặt, tùy chọn.",
+                    "description": "Tên người đặt bàn.",
+                },
+                "phone_number": {
+                    "type": "string",
+                    "pattern": r"^[0-9+\-\s]{8,20}$",
+                    "description": "Số điện thoại liên hệ của khách, ví dụ '0909123456'.",
                 },
                 "preorders": {
                     "type": "array",
@@ -216,30 +221,6 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "maxLength": 200,
                     "description": "Lý do hủy khách nêu, tùy chọn.",
                 },
-            },
-        },
-    },
-    {
-        "name": "update_reservation",
-        "skill": "updating-reservations",
-        "description": (
-            "Đổi thời gian, số khách hoặc khu vực của đơn `confirmed`. Tự kiểm tra bàn trống cho "
-            "khung mới và tính lại yêu cầu đặt cọc. CHỈ gọi sau khi khách xác nhận với `confirm=true`."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["conversation_id", "reservation_id", "confirm"],
-            "properties": {
-                "conversation_id": _CONVERSATION_ID,
-                "reservation_id": _RESERVATION_ID,
-                "confirm": {
-                    "type": "boolean",
-                    "description": "Phải là true sau khi khách đã đồng ý thay đổi.",
-                },
-                "date_time": {"type": "string", "minLength": 3, "maxLength": 80, "description": "Thời gian mới, tùy chọn."},
-                "party_size": {"type": "integer", "minimum": 1, "maximum": 30, "description": "Số khách mới, tùy chọn."},
-                "area": {"type": "string", "enum": BOOKABLE_AREAS, "description": "Khu vực mới, tùy chọn."},
             },
         },
     },
@@ -391,15 +372,47 @@ def _build_loader_tool(name: str, param: str, options: list[str], kind: str, fol
     }
 
 
+def build_delegate_tool(available_subagents: list[str]) -> dict[str, Any]:
+    """Tool duy nhất của orchestrator để giao việc cho một subagent có vòng lặp LLM riêng."""
+    return {
+        "type": "function",
+        "function": {
+            "name": "delegate_agent",
+            "description": (
+                "Giao một nhiệm vụ cho subagent chuyên trách. Subagent sẽ tự chạy vòng lặp LLM riêng, "
+                "tự nạp các skill thuộc phạm vi của nó, gọi MCP tool và trả về kết quả đã kiểm chứng."
+            ),
+            "parameters": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["agent_name", "task"],
+                "properties": {
+                    "agent_name": {
+                        "type": "string",
+                        "enum": available_subagents,
+                        "description": "Tên subagent chuyên trách theo danh mục trong system prompt.",
+                    },
+                    "task": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 1000,
+                        "description": (
+                            "Nhiệm vụ cụ thể giao cho subagent kèm đầy đủ thông tin khách đã nêu "
+                            "(ngày giờ, số khách, khu vực, tên, SĐT, mã đơn, món đặt trước, trạng thái xác nhận)."
+                        ),
+                    },
+                },
+            },
+        },
+    }
+
+
 def to_openai_tools_for_skills(
     available_skills: list[str],
     active_skills: set[str],
-    available_subagents: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Trả `load_agent`, `load_skill` và CHỈ các MCP tools được mở khóa bởi `active_skills`."""
+    """Trả `load_skill` (cho các skill được phép của subagent) và các MCP tool đã mở khóa bởi `active_skills`."""
     tools: list[dict[str, Any]] = []
-    if available_subagents:
-        tools.append(_build_loader_tool("load_agent", "agent_name", available_subagents, "subagent", "agents", ""))
     if available_skills:
         effect = " và tự động mở khóa các MCP tools thuộc skill đó cho lượt tiếp theo"
         tools.append(_build_loader_tool("load_skill", "skill_name", available_skills, "skill", "skills", effect))

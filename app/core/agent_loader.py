@@ -101,8 +101,22 @@ def _format_index(items: dict[str, dict[str, Any]], empty_label: str) -> str:
     return "\n".join(lines)
 
 
+def load_instructions() -> str:
+    """Đọc các file chỉ dẫn bổ sung (`.xml`, `.md`) trong `harness/instructions/` theo thứ tự tên."""
+    folder = HARNESS_ROOT / "instructions"
+    if not folder.exists():
+        return ""
+    blocks: list[str] = []
+    for f in sorted(folder.iterdir()):
+        if f.is_file() and f.suffix.lower() in (".xml", ".md"):
+            content = f.read_text(encoding="utf-8").strip()
+            if content:
+                blocks.append(content)
+    return "\n\n".join(blocks)
+
+
 def build_harness_system_prompt() -> str:
-    """Nạp `harness/AGENTS.md` và điền các placeholder orchestrator, danh mục agent, danh mục skill."""
+    """Nạp `harness/AGENTS.md` và điền các placeholder orchestrator, danh mục agent, danh mục skill, kèm `harness/instructions/`."""
     template = AGENTS_MD_PATH.read_text(encoding="utf-8") if AGENTS_MD_PATH.exists() else ""
     root = load_agents(include_root=True).get(ROOT_AGENT)
     placeholders = {
@@ -113,4 +127,7 @@ def build_harness_system_prompt() -> str:
     prompt = template
     for key, value in placeholders.items():
         prompt = prompt.replace(key, value)
+    extra_instructions = load_instructions()
+    if extra_instructions:
+        prompt = f"{prompt.strip()}\n\n{extra_instructions}"
     return prompt.strip()

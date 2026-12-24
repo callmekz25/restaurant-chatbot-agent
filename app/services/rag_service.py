@@ -1,9 +1,8 @@
-"""RAG service for restaurant info (parking, spaces, deposit policy) and menu
-(ingredients, allergens, spice options). Uses ChromaDB when installed & populated,
-otherwise falls back transparently to accent-insensitive TF-IDF over JSON dumps."""
+"""RAG service for restaurant info (BM25 over policy markdowns) and menu
+(SQLite as source of truth, indexed with BM25). Uses ChromaDB when installed &
+populated, otherwise runs local BM25."""
 from __future__ import annotations
 
-import json
 import math
 import re
 import unicodedata
@@ -11,7 +10,14 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from app.core.config import MENU_PATH, POLICY_DIR
+from app.core.config import MENU_PATH, POLICY_DIR, get_settings
+from app.repositories.conversation_repo import (
+    get_menu_items_by_ids,
+    list_menu_embeddings,
+    list_menu_items,
+    upsert_menu_embedding,
+)
+from app.services.embedding_service import cosine_similarity, embed_text
 
 
 def _load_policy_markdowns(policy_dir: Path) -> list[dict[str, Any]]:
@@ -66,38 +72,53 @@ def _tokenize(text: str) -> list[str]:
     return tokens + bigrams
 
 
-class _TFIDFIndex:
-    def __init__(self, docs: list[dict[str, Any]], text_fn) -> None:
+class _BM25Index:
+    """Okapi BM25 index over accent-insensitive unigrams + bigrams."""
+
+    def __init__(self, docs: list[dict[str, Any]], text_fn, k1: float = 1.5, b: float = 0.75) -> None:
         self.docs = docs
+        self.k1 = k1
+        self.b = b
         self.counters = [Counter(_tokenize(text_fn(d))) for d in docs]
-        n = len(self.counters) or 1
+        self.doc_lens = [sum(c.values()) for c in self.counters]
+        self.avgdl = (sum(self.doc_lens) / len(self.doc_lens)) if self.doc_lens else 1.0
+        n = len(self.counters)
         df: Counter[str] = Counter()
         for c in self.counters:
             for t in c:
                 df[t] += 1
-        self.idf = {t: math.log((1 + n) / (1 + cnt)) + 1.0 for t, cnt in df.items()}
+        # Robertson-Sparck Jones IDF smoothed to stay strictly positive
+        self.idf = {t: math.log(1.0 + (n - cnt + 0.5) / (cnt + 0.5)) for t, cnt in df.items()}
 
-    def _cosine(self, q: Counter[str], d: Counter[str]) -> float:
-        dot = qn = dn = 0.0
-        for t, qc in q.items():
-            w = qc * self.idf.get(t, 1.0)
-            qn += w * w
-            if t in d:
-                dot += w * (d[t] * self.idf.get(t, 1.0))
-        for t, dc in d.items():
-            dw = dc * self.idf.get(t, 1.0)
-            dn += dw * dw
-        return 0.0 if qn == 0.0 or dn == 0.0 else dot / (math.sqrt(qn) * math.sqrt(dn))
+    def _score(self, query_tokens: list[str], doc_counter: Counter[str], doc_len: int) -> float:
+        score = 0.0
+        denom_norm = self.k1 * (1.0 - self.b + self.b * (doc_len / self.avgdl))
+        for t in query_tokens:
+            tf = doc_counter.get(t, 0)
+            if tf == 0:
+                continue
+            idf = self.idf.get(t, 0.0)
+            score += idf * (tf * (self.k1 + 1.0)) / (tf + denom_norm)
+        return score
 
-    def search(self, query: str, top_k: int = 3, min_score: float = 0.05) -> list[dict[str, Any]]:
-        qc = Counter(_tokenize(query))
+    def search(self, query: str, top_k: int = 3, min_score: float = 0.1) -> list[dict[str, Any]]:
+        q_tokens = _tokenize(query)
+        if not q_tokens:
+            return []
         scored = []
-        for doc, dc in zip(self.docs, self.counters):
-            sc = self._cosine(qc, dc)
+        for doc, dc, dl in zip(self.docs, self.counters, self.doc_lens):
+            sc = self._score(q_tokens, dc, dl)
             if sc >= min_score:
                 scored.append((sc, doc))
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [{**doc, "score": round(sc, 4)} for sc, doc in scored[:top_k]]
+
+
+def _menu_search_text(m: dict[str, Any]) -> str:
+    return (
+        f"{m['name']} {m['category']} {' '.join(m['ingredients'])} "
+        f"{' '.join(m['options'])} {m['description']}"
+    )
 
 
 class RAGService:
@@ -107,23 +128,65 @@ class RAGService:
         menu_path: Path = MENU_PATH,
     ) -> None:
         self.info_docs: list[dict[str, Any]] = _load_policy_markdowns(policy_dir)
-        self.menu_items: list[dict[str, Any]] = json.loads(menu_path.read_text(encoding="utf-8"))
-        self.backend_name = "local-tfidf"
-        self._info_index = _TFIDFIndex(
+        self.backend_name = "sqlite+bm25"
+        self._info_index = _BM25Index(
             self.info_docs,
             lambda d: f"{d['title']} {d['topic']} {d['content']}",
         )
-        self._menu_index = _TFIDFIndex(
-            self.menu_items,
-            lambda m: (
-                f"{m['name']} {m['category']} {' '.join(m['ingredients'])} "
-                f"{' '.join(m['allergens'])} {' '.join(m['options'])} {m['description']}"
-            ),
-        )
+        self.menu_items: list[dict[str, Any]] = []
+        self._menu_index = _BM25Index([], _menu_search_text)
+        self.reload_menu()
         self._chroma_info = self._try_chroma(menu_path.parent / "chroma", "restaurant_info_v1")
         self._chroma_menu = self._try_chroma(menu_path.parent / "chroma", "menu_v1")
         if self._chroma_info is not None or self._chroma_menu is not None:
             self.backend_name = "chromadb"
+
+    def reload_menu(self) -> None:
+        """Tải lại dữ liệu thực đơn từ bảng SQLite `menu_items` và dựng lại chỉ mục BM25 fallback."""
+        self.menu_items = list_menu_items()
+        self._menu_index = _BM25Index(self.menu_items, _menu_search_text)
+
+    def embed_all_menu_items(self, force: bool = False) -> int:
+        """Embed toàn bộ món trong bảng `menu_items` bằng Gemini và lưu `(item_id, vector)` vào `menu_embeddings`."""
+        settings = get_settings()
+        if not settings.has_gemini_api_key:
+            return 0
+        model = settings.gemini_embedding_model
+        existing = {} if force else dict(list_menu_embeddings(model))
+        embedded_count = 0
+        for item in list_menu_items():
+            if not force and item["item_id"] in existing:
+                continue
+            vec = embed_text(_menu_search_text(item), settings, task_type="RETRIEVAL_DOCUMENT")
+            if vec is not None:
+                upsert_menu_embedding(item["item_id"], model, vec)
+                embedded_count += 1
+        return embedded_count
+
+    def _search_menu_by_vector(self, query: str, top_k: int) -> list[dict[str, Any]]:
+        """Tìm top-K `item_id` bằng Gemini embedding + cosine, sau đó truy vấn dữ liệu gốc từ SQLite."""
+        settings = get_settings()
+        if not settings.has_gemini_api_key:
+            return []
+        self.embed_all_menu_items(force=False)
+        vectors = list_menu_embeddings(settings.gemini_embedding_model)
+        if not vectors:
+            return []
+        q_vec = embed_text(query, settings, task_type="RETRIEVAL_QUERY")
+        if q_vec is None:
+            return []
+        scored = sorted(
+            ((cosine_similarity(q_vec, vec), item_id) for item_id, vec in vectors),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )[:top_k]
+        top_ids = [item_id for _, item_id in scored]
+        rows_by_id = get_menu_items_by_ids(top_ids)
+        return [
+            {**rows_by_id[item_id], "score": round(sc, 4)}
+            for sc, item_id in scored
+            if item_id in rows_by_id
+        ]
 
     @staticmethod
     def _try_chroma(chroma_dir: Path, collection_name: str) -> Any:
@@ -158,7 +221,16 @@ class RAGService:
         return self._query_chroma(self._chroma_info, query, top_k, "content") or self._info_index.search(query, top_k=top_k)
 
     def search_menu(self, query: str, top_k: int = 4) -> list[dict[str, Any]]:
-        return self._query_chroma(self._chroma_menu, query, top_k, "description") or self._menu_index.search(query, top_k=top_k)
+        vec_hits = self._search_menu_by_vector(query, top_k)
+        if vec_hits:
+            self.last_menu_backend = "sqlite+gemini-embedding"
+            return vec_hits
+        chroma_hits = self._query_chroma(self._chroma_menu, query, top_k, "description")
+        if chroma_hits:
+            self.last_menu_backend = "chromadb"
+            return chroma_hits
+        self.last_menu_backend = "sqlite+bm25"
+        return self._menu_index.search(query, top_k=top_k)
 
     def match_menu_item(self, name: str) -> dict[str, Any] | None:
         hits = self.search_menu(name, top_k=1)

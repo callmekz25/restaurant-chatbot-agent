@@ -32,10 +32,17 @@ class Settings:
     llm_model: str
     llm_api_key: str
     llm_timeout_sec: int
+    gemini_api_key: str
+    gemini_embedding_model: str
 
     @property
     def has_api_key(self) -> bool:
         return bool(self.llm_api_key)
+
+    @property
+    def has_gemini_api_key(self) -> bool:
+        key = self.gemini_api_key.strip()
+        return bool(key) and set(key.lower()) != {"x"}
 
 
 def get_settings() -> Settings:
@@ -46,5 +53,7 @@ def get_settings() -> Settings:
         llm_base_url=os.getenv("LLM_BASE_URL", "https://api.nhubcode.io.vn/v1").rstrip("/"),
         llm_model=os.getenv("LLM_MODEL", "deepseek-v4.1-flash-1214"),
         llm_api_key=os.getenv("LLM_API_KEY", "").strip(),
-        llm_timeout_sec=int(os.getenv("LLM_TIMEOUT_SEC", "45")),
+        llm_timeout_sec=int(os.getenv("LLM_TIMEOUT_SEC", "180")),
+        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_embedding_model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip(),
     )

@@ -7,7 +7,7 @@ allowed-tools: cancel_reservation
 ---
 
 ## Khi nào dùng
-Khách nói hủy bàn, không đi nữa, bận đột xuất. Chỉ đổi giờ, số khách hoặc khu vực thì dùng `updating-reservations`.
+Khách nói hủy bàn, không đi nữa, bận đột xuất.
 
 ## Điều kiện trước khi gọi tool
 0. Chỉ hủy được đơn thuộc phiên hiện tại. Đơn ở phiên khác thì hướng dẫn gọi hotline để xác minh danh tính.

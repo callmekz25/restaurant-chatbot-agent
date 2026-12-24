@@ -1,4 +1,4 @@
-"""SQLite repository for conversations, messages, execution traces, and reservations."""
+"""SQLite repository for conversations, messages, execution traces, reservations, and menu items."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.core.config import SQLITE_DB_PATH
+from app.core.config import MENU_PATH, SQLITE_DB_PATH
 
 AREA_TABLE_CAPACITY = {
     "quiet": 6,   # 6 bàn khu yên tĩnh
@@ -32,6 +32,37 @@ def deposit_required_for(party_size: int, area: str) -> bool:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _seed_menu_if_empty(conn: sqlite3.Connection) -> None:
+    """Seed bảng `menu_items` một lần từ `data/menu.json` khi bảng đang rỗng."""
+    count = conn.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0]
+    if count > 0 or not MENU_PATH.exists():
+        return
+    items = json.loads(MENU_PATH.read_text(encoding="utf-8"))
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO menu_items (
+            item_id, name, category, price_vnd, servings,
+            ingredients_json, options_json,
+            preorder_recommended, description
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                item["item_id"],
+                item["name"],
+                item["category"],
+                int(item["price_vnd"]),
+                item["servings"],
+                json.dumps(item.get("ingredients", []), ensure_ascii=False),
+                json.dumps(item.get("options", []), ensure_ascii=False),
+                int(bool(item.get("preorder_recommended", False))),
+                item.get("description", ""),
+            )
+            for item in items
+        ],
+    )
 
 
 def init_db() -> None:
@@ -78,13 +109,109 @@ def init_db() -> None:
         )
         existing = {r["name"] for r in conn.execute("PRAGMA table_info(reservations)").fetchall()}
         for col, ddl in (
+            ("phone_number", "TEXT"),
             ("cancel_reason", "TEXT"),
             ("cancelled_at", "TEXT"),
             ("updated_at", "TEXT"),
         ):
             if col not in existing:
                 conn.execute(f"ALTER TABLE reservations ADD COLUMN {col} {ddl}")
+        existing_menu = {r["name"] for r in conn.execute("PRAGMA table_info(menu_items)").fetchall()}
+        if "allergens_json" in existing_menu:
+            conn.execute("DROP TABLE menu_items")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS menu_items (
+                item_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                price_vnd INTEGER NOT NULL,
+                servings TEXT NOT NULL,
+                ingredients_json TEXT NOT NULL,
+                options_json TEXT NOT NULL,
+                preorder_recommended INTEGER NOT NULL DEFAULT 0,
+                description TEXT NOT NULL
+            )
+            """
+        )
+        _seed_menu_if_empty(conn)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS menu_embeddings (
+                item_id TEXT PRIMARY KEY,
+                model TEXT NOT NULL,
+                embedding_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY(item_id) REFERENCES menu_items(item_id) ON DELETE CASCADE
+            )
+            """
+        )
         conn.commit()
+
+
+def _row_to_menu_item(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "item_id": row["item_id"],
+        "name": row["name"],
+        "category": row["category"],
+        "price_vnd": int(row["price_vnd"]),
+        "servings": row["servings"],
+        "ingredients": json.loads(row["ingredients_json"]),
+        "options": json.loads(row["options_json"]),
+        "preorder_recommended": bool(row["preorder_recommended"]),
+        "description": row["description"],
+    }
+
+
+def list_menu_items() -> list[dict[str, Any]]:
+    """Đọc toàn bộ thực đơn từ SQLite (nguồn dữ liệu chính của menu)."""
+    init_db()
+    with _connect() as conn:
+        rows = conn.execute("SELECT * FROM menu_items ORDER BY category, name").fetchall()
+    return [_row_to_menu_item(r) for r in rows]
+
+
+def get_menu_items_by_ids(item_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Lấy thông tin món ăn gốc từ SQLite theo danh sách `item_id`."""
+    if not item_ids:
+        return {}
+    init_db()
+    placeholders = ",".join("?" for _ in item_ids)
+    with _connect() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM menu_items WHERE item_id IN ({placeholders})",
+            item_ids,
+        ).fetchall()
+    return {row["item_id"]: _row_to_menu_item(row) for row in rows}
+
+
+def upsert_menu_embedding(item_id: str, model: str, embedding: list[float]) -> None:
+    """Lưu vector embedding gắn với `item_id` trong SQLite."""
+    init_db()
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO menu_embeddings (item_id, model, embedding_json, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(item_id) DO UPDATE SET
+                model = excluded.model,
+                embedding_json = excluded.embedding_json,
+                updated_at = excluded.updated_at
+            """,
+            (item_id, model, json.dumps(embedding), _now_iso()),
+        )
+        conn.commit()
+
+
+def list_menu_embeddings(model: str) -> list[tuple[str, list[float]]]:
+    """Đọc danh sách `(item_id, vector)` đã embed theo `model`."""
+    init_db()
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT item_id, embedding_json FROM menu_embeddings WHERE model = ?",
+            (model,),
+        ).fetchall()
+    return [(r["item_id"], json.loads(r["embedding_json"])) for r in rows]
 
 
 def create_conversation(title: str = "Cuộc trò chuyện mới") -> dict[str, Any]:
@@ -201,6 +328,7 @@ def create_reservation(
     area: str,
     preorders: list[dict[str, Any]],
     estimated_total_vnd: int,
+    phone_number: str = "",
 ) -> dict[str, Any]:
     res_id = f"RES-{uuid.uuid4().hex[:6].upper()}"
     deposit_required = int(deposit_required_for(party_size, area))
@@ -209,14 +337,15 @@ def create_reservation(
         conn.execute(
             """
             INSERT INTO reservations (
-                reservation_id, conversation_id, customer_name, date_time, party_size,
+                reservation_id, conversation_id, customer_name, phone_number, date_time, party_size,
                 area, preorders_json, estimated_total_vnd, deposit_required, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
             """,
             (
                 res_id,
                 conversation_id,
                 customer_name,
+                phone_number,
                 date_time,
                 party_size,
                 area,
@@ -231,6 +360,7 @@ def create_reservation(
         "reservation_id": res_id,
         "conversation_id": conversation_id,
         "customer_name": customer_name,
+        "phone_number": phone_number,
         "date_time": date_time,
         "party_size": party_size,
         "area": area,
@@ -276,26 +406,3 @@ def cancel_reservation(reservation_id: str, reason: str = "") -> dict[str, Any] 
         )
         conn.commit()
     return get_reservation(reservation_id) if cur.rowcount else None
-
-
-def update_reservation(
-    reservation_id: str,
-    date_time: str | None = None,
-    party_size: int | None = None,
-    area: str | None = None,
-) -> dict[str, Any] | None:
-    current = get_reservation(reservation_id)
-    if current is None or current["status"] != "confirmed":
-        return None
-    new_dt = date_time or current["date_time"]
-    new_size = party_size or current["party_size"]
-    new_area = area or current["area"]
-    deposit_required = int(deposit_required_for(new_size, new_area))
-    with _connect() as conn:
-        conn.execute(
-            "UPDATE reservations SET date_time = ?, party_size = ?, area = ?, deposit_required = ?, updated_at = ? "
-            "WHERE reservation_id = ?",
-            (new_dt, new_size, new_area, deposit_required, _now_iso(), reservation_id),
-        )
-        conn.commit()
-    return get_reservation(reservation_id)

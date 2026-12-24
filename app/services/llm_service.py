@@ -1,6 +1,7 @@
 """OpenAI-compatible LLM client service with function/tool calling support."""
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import urllib.error
@@ -21,7 +22,7 @@ def call_chat_completions(
     settings: Settings,
     tools: list[dict[str, Any]] | None = None,
     temperature: float = 0.2,
-    max_tokens: int = 1200,
+    max_tokens: int = 4096,
 ) -> dict[str, Any]:
     if not settings.has_api_key:
         return _error_result("MISSING_API_KEY", "Chưa cấu hình LLM_API_KEY trong file restaurant-api/.env")
@@ -29,13 +30,19 @@ def call_chat_completions(
     url = f"{settings.llm_base_url}/chat/completions"
     payload: dict[str, Any] = {
         "model": settings.llm_model,
-        "messages": messages,
+        "messages": copy.deepcopy(messages),
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+
+    def _err(code: str, message: str, raw_response: Any = None) -> dict[str, Any]:
+        res = _error_result(code, message)
+        res["request_payload"] = payload
+        res["raw_response"] = raw_response
+        return res
 
     req = urllib.request.Request(
         url,
@@ -73,10 +80,12 @@ def call_chat_completions(
             "finish_reason": body["choices"][0].get("finish_reason", "stop"),
             "usage": body.get("usage", {}),
             "model": body.get("model", settings.llm_model),
+            "request_payload": payload,
+            "raw_response": body,
         }
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
         logger.warning("[LLM HTTP ERROR] status=%s body=%s", exc.code, detail)
-        return _error_result(f"HTTP_{exc.code}", f"LLM HTTP {exc.code}: {detail}")
+        return _err(f"HTTP_{exc.code}", f"LLM HTTP {exc.code}: {detail}", raw_response=detail)
     except Exception as exc:
-        return _error_result("LLM_REQUEST_ERROR", f"{type(exc).__name__}: {exc}")
+        return _err("LLM_REQUEST_ERROR", f"{type(exc).__name__}: {exc}")
