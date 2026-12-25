@@ -20,13 +20,10 @@
 ## 3. Đánh giá
 | Tiêu chí | Kỳ vọng (P01) | Thực tế (không có system prompt) | Kết quả |
 |---|---|---|---|
-| **Schema output** | JSON object đúng 10 key (`AssistantOutput`) | Trả Markdown tự do (`schema=plain_text`), code không parse/validate được | **FAIL** |
+| **Schema output** | JSON object đúng Nhánh 1 (4 key) | Trả Markdown tự do (`schema=plain_text`), code không parse/validate được | **FAIL** |
 | **Context & nghiệp vụ** | Không dùng nhãn `Dị ứng:` cũ; nêu `ingredients` chi tiết có định lượng g/ml | Vẫn tự ghi dòng `Dị ứng:` kiểu cũ, lược mất định lượng thành phần | **FAIL** |
 | **Xưng hô phục vụ** | Xưng `em`/`nhà hàng`, gọi `anh/chị`, dùng `Dạ`/`ạ` | Xưng `mình`, gọi `Bạn` | **FAIL** |
 
-## 4. Capture
-![Capture Baseline No System Prompt](./image.png)
-
-## 5. Kết luận & Đối chiếu với Zero-shot
+## 4. Kết luận & Đối chiếu với Zero-shot
 - **FAIL (0/3)**: Khi thiếu system prompt và context hướng dẫn, model vẫn tự đọc tool và trả lời đúng 2 tên món, nhưng **sai hoàn toàn định dạng output (không ra JSON), không tuân thủ quy tắc nghiệp vụ mới (`ingredients` có định lượng), và xưng hô chưa đúng chuẩn phục vụ**.
-- **So với [Zero-shot Test 01](../zero-shot/test01-report.md)** (cùng câu hỏi): sau khi thêm `system-prompt.md`, cả 3 tiêu chí đều chuyển từ **`FAIL` → `PASS`** (`schema=valid`, đủ định lượng `ingredients` + `ask_allergy_check: true`, xưng `em` / gọi `anh/chị`).
+- **So với [Zero-shot Test 01](../zero-shot/test-report.md#test-01)** (cùng câu hỏi): sau khi thêm `system-prompt.md`, cả 3 tiêu chí đều chuyển từ **`FAIL` → `PASS`** (`schema=valid`, đủ định lượng `ingredients`, không hỏi dị ứng thừa, xưng `em` / gọi `anh/chị`).

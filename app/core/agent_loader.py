@@ -1,8 +1,9 @@
 """Progressive-disclosure Agent & Skill loader reading from restaurant-api/harness/.
 
-Zero hardcoded prompt instructions in Python: `harness/AGENTS.md` is the single
-source of truth, with `{{SUBAGENTS_INDEX}}` and `{{SKILLS_INDEX}}` filled
-dynamically using metadata only (name + role/description).
+Zero hardcoded prompt instructions in Python:
+`harness/instructions/system-prompt.md` is the single source of truth, with
+`{{ORCHESTRATOR_INSTRUCTIONS}}` and `{{SUBAGENTS_INDEX}}` filled dynamically
+using metadata only (name + role/description).
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from typing import Any
 from app.core.config import BASE_DIR
 
 HARNESS_ROOT = BASE_DIR / "harness"
-AGENTS_MD_PATH = HARNESS_ROOT / "AGENTS.md"
+SYSTEM_PROMPT_PATH = HARNESS_ROOT / "instructions" / "system-prompt.md"
 ROOT_AGENT = "orchestrator"
 
 
@@ -101,14 +102,15 @@ def _format_index(items: dict[str, dict[str, Any]], empty_label: str) -> str:
     return "\n".join(lines)
 
 
-def load_instructions() -> str:
+def load_instructions(exclude: set[str] | None = None) -> str:
     """Đọc các file chỉ dẫn bổ sung (`.xml`, `.md`) trong `harness/instructions/` theo thứ tự tên."""
     folder = HARNESS_ROOT / "instructions"
     if not folder.exists():
         return ""
+    skip = exclude or set()
     blocks: list[str] = []
     for f in sorted(folder.iterdir()):
-        if f.is_file() and f.suffix.lower() in (".xml", ".md"):
+        if f.is_file() and f.suffix.lower() in (".xml", ".md") and f.name not in skip:
             content = f.read_text(encoding="utf-8").strip()
             if content:
                 blocks.append(content)
@@ -116,18 +118,17 @@ def load_instructions() -> str:
 
 
 def build_harness_system_prompt() -> str:
-    """Nạp `harness/AGENTS.md` và điền các placeholder orchestrator, danh mục agent, danh mục skill, kèm `harness/instructions/`."""
-    template = AGENTS_MD_PATH.read_text(encoding="utf-8") if AGENTS_MD_PATH.exists() else ""
+    """Nạp `harness/instructions/system-prompt.md` và điền placeholder orchestrator, agent, skill."""
+    template = SYSTEM_PROMPT_PATH.read_text(encoding="utf-8") if SYSTEM_PROMPT_PATH.exists() else ""
     root = load_agents(include_root=True).get(ROOT_AGENT)
     placeholders = {
         "{{ORCHESTRATOR_INSTRUCTIONS}}": root["body"] if root else "",
         "{{SUBAGENTS_INDEX}}": _format_index(load_agents(), "Không có subagent"),
-        "{{SKILLS_INDEX}}": _format_index(load_skills(), "Không có skill"),
     }
     prompt = template
     for key, value in placeholders.items():
         prompt = prompt.replace(key, value)
-    extra_instructions = load_instructions()
+    extra_instructions = load_instructions(exclude={SYSTEM_PROMPT_PATH.name})
     if extra_instructions:
         prompt = f"{prompt.strip()}\n\n{extra_instructions}"
     return prompt.strip()
