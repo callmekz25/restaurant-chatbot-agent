@@ -72,11 +72,18 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS conversations (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
+                summary TEXT,
+                summary_msg_count INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
             """
         )
+        existing_conv = {r["name"] for r in conn.execute("PRAGMA table_info(conversations)").fetchall()}
+        if "summary" not in existing_conv:
+            conn.execute("ALTER TABLE conversations ADD COLUMN summary TEXT")
+        if "summary_msg_count" not in existing_conv:
+            conn.execute("ALTER TABLE conversations ADD COLUMN summary_msg_count INTEGER NOT NULL DEFAULT 0")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS messages (
@@ -406,3 +413,24 @@ def cancel_reservation(reservation_id: str, reason: str = "") -> dict[str, Any] 
         )
         conn.commit()
     return get_reservation(reservation_id) if cur.rowcount else None
+
+
+def get_conversation_summary(conversation_id: str) -> tuple[str, int]:
+    """Return `(summary_text, summarized_message_count)` for `conversation_id`."""
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT summary, summary_msg_count FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+    if row is None:
+        return "", 0
+    return str(row["summary"] or ""), int(row["summary_msg_count"] or 0)
+
+
+def save_conversation_summary(conversation_id: str, summary: str, msg_count: int) -> None:
+    """Persist compacted summary of the oldest `msg_count` messages."""
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE conversations SET summary = ?, summary_msg_count = ?, updated_at = ? WHERE id = ?",
+            (summary.strip(), max(0, int(msg_count)), _now_iso(), conversation_id),
+        )

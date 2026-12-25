@@ -34,6 +34,8 @@ class Settings:
     llm_timeout_sec: int
     gemini_api_key: str
     gemini_embedding_model: str
+    compact_trigger_tokens: int
+    keep_recent_messages: int
 
     @property
     def has_api_key(self) -> bool:
@@ -56,4 +58,6 @@ def get_settings() -> Settings:
         llm_timeout_sec=int(os.getenv("LLM_TIMEOUT_SEC", "180")),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_embedding_model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip(),
+        compact_trigger_tokens=max(1000, int(os.getenv("CONTEXT_COMPACT_TRIGGER_TOKENS", "24000"))),
+        keep_recent_messages=max(2, int(os.getenv("CONTEXT_KEEP_RECENT_MESSAGES", "6"))),
     )
