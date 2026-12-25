@@ -119,34 +119,53 @@ def load_instructions(exclude: set[str] | None = None) -> str:
     return "\n\n".join(blocks)
 
 
+TEMPLATES_DIR = HARNESS_ROOT / "templates"
+
+
+def render_prompt_template(path: Path, variables: dict[str, str] | None = None) -> tuple[str, dict[str, str]]:
+    """Render a versioned prompt template strictly and return `(rendered_text, metadata)`.
+
+    Raises `ValueError` if any `{{PLACEHOLDER}}` remains unresolved.
+    """
+    raw = path.read_text(encoding="utf-8") if path.exists() else ""
+    meta, template = _parse_frontmatter(raw)
+    prompt = template
+    for key, value in (variables or {}).items():
+        placeholder = key if key.startswith("{{") else f"{{{{{key}}}}}"
+        prompt = prompt.replace(placeholder, value)
+    unresolved = sorted(set(re.findall(r"\{\{[A-Z0-9_]+\}\}", prompt)))
+    if unresolved:
+        raise ValueError(f"Unresolved prompt template placeholder(s) in {path.name}: {', '.join(unresolved)}")
+    prompt = prompt.strip()
+    digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12]
+    metadata = {
+        "template_id": str(meta.get("template_id", path.stem)),
+        "version": str(meta.get("version", "0.0.0")),
+        "sha256": digest,
+    }
+    return prompt, metadata
+
+
+def render_harness_template(template_name: str, variables: dict[str, str] | None = None) -> tuple[str, dict[str, str]]:
+    """Render a versioned template file from `harness/templates/<template_name>`."""
+    return render_prompt_template(TEMPLATES_DIR / template_name, variables)
+
+
 def render_harness_system_prompt() -> tuple[str, dict[str, str]]:
     """Render `harness/instructions/system-prompt.md` strictly and return `(prompt_text, metadata)`.
 
     Raises `ValueError` if any `{{PLACEHOLDER}}` remains unresolved.
     """
-    raw = SYSTEM_PROMPT_PATH.read_text(encoding="utf-8") if SYSTEM_PROMPT_PATH.exists() else ""
-    meta, template = _parse_frontmatter(raw)
     root = load_agents(include_root=True).get(ROOT_AGENT)
-    placeholders = {
-        "{{ORCHESTRATOR_INSTRUCTIONS}}": root["body"] if root else "",
-        "{{SUBAGENTS_INDEX}}": _format_index(load_agents(), "Không có subagent"),
+    variables = {
+        "ORCHESTRATOR_INSTRUCTIONS": root["body"] if root else "",
+        "SUBAGENTS_INDEX": _format_index(load_agents(), "Không có subagent"),
     }
-    prompt = template
-    for key, value in placeholders.items():
-        prompt = prompt.replace(key, value)
-    unresolved = sorted(set(re.findall(r"\{\{[A-Z0-9_]+\}\}", prompt)))
-    if unresolved:
-        raise ValueError(f"Unresolved prompt template placeholder(s): {', '.join(unresolved)}")
+    prompt, metadata = render_prompt_template(SYSTEM_PROMPT_PATH, variables)
     extra_instructions = load_instructions(exclude={SYSTEM_PROMPT_PATH.name})
     if extra_instructions:
         prompt = f"{prompt.strip()}\n\n{extra_instructions}"
-    prompt = prompt.strip()
-    digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12]
-    metadata = {
-        "template_id": str(meta.get("template_id", SYSTEM_PROMPT_PATH.stem)),
-        "version": str(meta.get("version", "0.0.0")),
-        "sha256": digest,
-    }
+        metadata["sha256"] = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12]
     return prompt, metadata
 
 
