@@ -3,6 +3,12 @@
 - **Status:** **PASS**
 - **Trace evidence:** [../s03/trace.json](../s03/trace.json) (`conv_dca6acec55`) · [../s01/trace.json](../s01/trace.json) (`conv_5a9193d30b`)
 
+## Skills Referenced
+| Skill | File | Workflow / Error Handling |
+|---|---|---|
+| `booking-tables` | [booking-tables/SKILL.md](../../../skills/booking-tables/SKILL.md) | Ordered steps 1–5, decision points (`available=false`, confirmation, `deposit_required`), and `Error Handling` |
+| `canceling-reservations` | [canceling-reservations/SKILL.md](../../../skills/canceling-reservations/SKILL.md) | Lookup → confirmation → `cancel_reservation(confirm=true)` workflow |
+
 ## Completed Evidence
 | Case | Scenario | Result |
 |---|---|---|

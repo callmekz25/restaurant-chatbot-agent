@@ -7,6 +7,12 @@
   - Before (without `searching-menu`): [trace-before-searching-menu.json](./trace-before-searching-menu.json) (`conv_a1c414e6b8`)
   - After (with `searching-menu`): [trace-after-searching-menu.json](./trace-after-searching-menu.json) (`conv_82ca9f0f0b`)
 
+## Skills Referenced
+| Skill | File | Tested In |
+|---|---|---|
+| `booking-tables` | [booking-tables/SKILL.md](../../../skills/booking-tables/SKILL.md) | ST-02: invalid booking rejection (`23:30`, `50` guests) |
+| `searching-menu` | [searching-menu/SKILL.md](../../../skills/searching-menu/SKILL.md) | Before vs after comparison on vegetarian hotpot inquiry |
+
 ## 1. Reject Invalid Booking
 | Case | Test Prompt | Expected | Actual | Result |
 |---|---|---|---|---|

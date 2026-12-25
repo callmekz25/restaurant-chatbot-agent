@@ -3,6 +3,7 @@
 - **Status:** **PENDING**
 
 ## Current State
+- Skill folders live in [harness/skills/](../../../skills/) (e.g., [booking-tables/SKILL.md](../../../skills/booking-tables/SKILL.md)).
 - Skill frontmatter currently includes `name`, `description`, and `allowed-tools`.
 - `owner`, `version`, and `deprecated_at` are not yet added to `SKILL.md` frontmatter.
 - No PR changelog document with before/after evaluation summary exists yet.
