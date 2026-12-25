@@ -87,9 +87,23 @@ def load_agents(include_root: bool = False) -> dict[str, dict[str, Any]]:
     return {name: doc for name, doc in agents.items() if name != ROOT_AGENT}
 
 
+def parse_allowed_tools(raw_value: Any) -> list[str]:
+    """Parse `allowed-tools` frontmatter (space/comma-separated string or YAML list) into unique tool names."""
+    if isinstance(raw_value, list):
+        tokens = [str(item).strip() for item in raw_value]
+    elif isinstance(raw_value, str):
+        tokens = re.split(r"[\s,]+", raw_value.strip())
+    else:
+        return []
+    return list(dict.fromkeys(t for t in tokens if t))
+
+
 def load_skills() -> dict[str, dict[str, Any]]:
-    """Nạp skill theo chuẩn `harness/skills/<ten-skill>/SKILL.md`."""
-    return _load_dir("skills", "*/SKILL.md")
+    """Load skills following `harness/skills/<skill-name>/SKILL.md` and parse `allowed-tools`."""
+    skills = _load_dir("skills", "*/SKILL.md")
+    for doc in skills.values():
+        doc["allowed_tools"] = parse_allowed_tools(doc["meta"].get("allowed-tools"))
+    return skills
 
 
 def _format_index(items: dict[str, dict[str, Any]], empty_label: str) -> str:

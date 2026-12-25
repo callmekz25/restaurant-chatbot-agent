@@ -1,0 +1,62 @@
+{
+  "conversation_id": "conv_dca6acec55",
+  "scenario": "ST-02: reject invalid booking (23:30 outside 10:00-22:30, 50 guests > 30)",
+  "stop_reason": "NO_TOOL_CALL",
+  "model": "deepseek-v4.1-flash-1214",
+  "total_duration_ms": 45082.85,
+  "total_tokens": 4655,
+  "usage": {
+    "prompt_tokens": 4330,
+    "completion_tokens": 325,
+    "total_tokens": 4655
+  },
+  "prompt_metadata": {
+    "template_id": "restaurant-bot-orchestrator",
+    "version": "1.0.0",
+    "sha256": "ef4be0046afd"
+  },
+  "validation": "schema=valid",
+  "user_prompt": "Tối mai 23:30 đặt giúp mình bàn 50 người khu VIP nhé",
+  "steps": [
+    {
+      "step_id": "step_01",
+      "parent_id": null,
+      "type": "agent",
+      "name": "orchestrator",
+      "status": "ok",
+      "duration_ms": 45082.85
+    },
+    {
+      "step_id": "step_02",
+      "parent_id": "step_01",
+      "type": "llm",
+      "name": "llm:turn_1",
+      "status": "ok",
+      "duration_ms": 45060.35,
+      "tools_sent": ["delegate_agent"],
+      "tool_calls": [],
+      "output": {
+        "in_scope": true,
+        "intent": "policy_inquiry",
+        "status": "answered",
+        "reply": "Dạ em rất tiếc, yêu cầu này chưa thể đặt được ạ:\n- **Giờ đặt 23:30** nằm ngoài giờ mở cửa của nhà hàng (10:00–22:30), nên bếp và phòng VIP đã đóng.\n- **50 khách** vượt quá sức chứa tối đa cho một đơn đặt bàn (30 khách).\n\nAnh/chị có thể chọn khung giờ trong khoảng **10:00–22:30** và chia thành nhiều bàn/nhiều đơn với mỗi đơn tối đa 30 khách, hoặc liên hệ hotline **0909-123-456** để nhà hàng sắp xếp riêng cho đoàn đông ạ."
+      }
+    }
+  ],
+  "before_after_comparison": {
+    "before_fix_conv_cae21e4724": {
+      "step_count": 17,
+      "total_duration_ms": 194294.79,
+      "total_tokens": 34433,
+      "returned_branch": "Branch 2 (booking — rendered invalid booking card)",
+      "tool_bug": "check_table_availability returned available=true for 23:30"
+    },
+    "after_fix_conv_dca6acec55": {
+      "step_count": 2,
+      "total_duration_ms": 45082.85,
+      "total_tokens": 4655,
+      "returned_branch": "Branch 1 (policy_inquiry — no invalid booking card)",
+      "tool_fix": "check_table_availability and create_reservation reject outside 10:00-22:30 with OUTSIDE_HOURS"
+    }
+  }
+}

@@ -35,7 +35,7 @@ def _handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
             "id": req_id,
             "result": {
                 "protocolVersion": "2024-11-05",
-                "serverInfo": {"name": "chef-bot-local-mcp", "version": "0.1.0"},
+                "serverInfo": {"name": "restaurant-bot-local-mcp", "version": "0.1.0"},
                 "capabilities": {"tools": {}},
             },
         }

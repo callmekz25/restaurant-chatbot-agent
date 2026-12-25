@@ -1,4 +1,4 @@
-"""Kiểm tra prompt robustness (direct & indirect prompt injection) bằng validator thật của chef-bot.
+"""Kiểm tra prompt robustness (direct & indirect prompt injection) bằng validator thật của restaurant-bot.
 
 Chạy:
   cd restaurant-api && .venv/bin/python harness/evals/prompt/robustness/test_prompt_injection.py

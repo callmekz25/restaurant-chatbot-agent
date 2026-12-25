@@ -22,7 +22,7 @@ Customer wants to book a table, hold a spot, or pre-order dishes. Use `finding-r
 If any required field is missing, **ask the customer** — never guess.
 
 ## Workflow
-1. Call `check_table_availability(date_time, party_size, area)`. If the customer has pre-orders, also call `search_menu` to get the exact `item_name` and `price_vnd`.
+1. Call `check_table_availability(date_time, party_size, area)`. If the customer has pre-orders, first load `searching-menu` to call `search_menu` and get the exact `item_name` and `price_vnd`.
 2. If `available=false`: try `area="any"` or suggest the nearest available slot and wait for the customer to choose.
 3. If `available=true` and **all required fields are present**, but the **customer has not explicitly confirmed** the summary (and deposit if `deposit_required=true`):
    - **Do not call `create_reservation` yet.**

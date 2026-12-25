@@ -417,11 +417,17 @@ def build_delegate_tool(available_subagents: list[str]) -> dict[str, Any]:
 def to_openai_tools_for_skills(
     available_skills: list[str],
     active_skills: set[str],
+    allowed_tools: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Return `load_skill` (for allowed skills) and MCP tools unlocked by `active_skills`."""
+    """Return `load_skill` (for allowed skills) and MCP tools unlocked by `active_skills` and `allowed_tools`."""
     tools: list[dict[str, Any]] = []
     if available_skills:
         effect = " and unlock the MCP tools owned by that skill for the next turn"
         tools.append(_build_loader_tool("load_skill", "skill_name", available_skills, "skill", "skills", effect))
-    tools.extend(_as_openai_tool(t) for t in TOOL_DEFINITIONS if t.get("skill") in active_skills)
+    for t in TOOL_DEFINITIONS:
+        if t.get("skill") not in active_skills:
+            continue
+        if allowed_tools is not None and t["name"] not in allowed_tools:
+            continue
+        tools.append(_as_openai_tool(t))
     return tools

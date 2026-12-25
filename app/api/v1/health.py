@@ -10,7 +10,7 @@ def health() -> dict[str, str]:
     settings = get_settings()
     return {
         "status": "ok",
-        "service": "chef-bot-api",
+        "service": "restaurant-bot-api",
         "version": settings.app_version,
         "model": settings.llm_model,
     }

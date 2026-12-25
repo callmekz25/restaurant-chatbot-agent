@@ -6,6 +6,7 @@ Mỗi tool là một hàm `_tool_<tên>(args) -> dict` tự đăng ký trong `_H
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from app.mcp.schemas import TOOL_MAP, error_payload, validate_tool_input
@@ -132,11 +133,32 @@ def _tool_search_menu(args: dict[str, Any]) -> ToolResult:
     return _ok(backend=getattr(rag, "last_menu_backend", rag.backend_name), count=len(items), items=items)
 
 
+def _check_opening_hours(date_time: str) -> ToolResult | None:
+    """Reject booking times outside restaurant service hours (10:00–22:30, last order 21:45)."""
+    try:
+        dt = datetime.strptime(date_time.strip(), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+    minutes = dt.hour * 60 + dt.minute
+    if minutes < 10 * 60 or minutes > 22 * 60 + 30:
+        return error_payload(
+            "OUTSIDE_HOURS",
+            f"Requested time '{date_time}' is outside opening hours (10:00–22:30; last order 21:45).",
+            "Ask the customer to pick a time within 10:00–22:30 (prefer before 21:45).",
+        )
+    return None
+
+
 def _tool_check_table_availability(args: dict[str, Any]) -> ToolResult:
-    return _ok(**repo.check_availability(str(args["date_time"]), int(args["party_size"]), str(args["area"])))
+    dt = str(args["date_time"])
+    if err := _check_opening_hours(dt):
+        return err
+    return _ok(**repo.check_availability(dt, int(args["party_size"]), str(args["area"])))
 
 
 def _tool_create_reservation(args: dict[str, Any]) -> ToolResult:
+    if err := _check_opening_hours(str(args["date_time"])):
+        return err
     preorders, total_vnd = _enrich_preorders(args.get("preorders") or [])
     saved = repo.create_reservation(
         conversation_id=str(args["conversation_id"]),

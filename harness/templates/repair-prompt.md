@@ -1,5 +1,5 @@
 ---
-template_id: chef-bot-repair
+template_id: restaurant-bot-repair
 version: 1.0.0
 ---
 The previous JSON output failed schema validation or cross-field rules:

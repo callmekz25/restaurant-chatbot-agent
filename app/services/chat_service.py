@@ -28,6 +28,7 @@ from app.core.config import Settings, get_settings
 from app.mcp.schemas import TOOL_MAP, build_delegate_tool, error_payload, to_openai_tools_for_skills
 from app.repositories.conversation_repo import get_conversation_summary, save_conversation_summary
 from app.services.llm_service import call_chat_completions
+from app.services.tool_gate import GateContext, authorize_and_execute
 from app.services.trace_service import ExecutionTracer, StepCallback, elapsed_ms
 
 FALLBACK_REPLY = (
@@ -230,9 +231,13 @@ HISTORY_WINDOW = 6
 LOAD_SYSTEM_PROMPT = True
 
 
-def _skill_tools(skill_name: str) -> list[str]:
-    """Return MCP tool names belonging to `skill_name` from TOOL_MAP."""
-    return [spec["name"] for spec in TOOL_MAP.values() if spec.get("skill") == skill_name]
+def _skill_tools(skill_name: str, allowed_tools: list[str] | None = None) -> list[str]:
+    """Return MCP tool names belonging to `skill_name` allowed by both TOOL_MAP and `allowed-tools`."""
+    tools = [spec["name"] for spec in TOOL_MAP.values() if spec.get("skill") == skill_name]
+    if allowed_tools is None:
+        return tools
+    allowed_set = set(allowed_tools)
+    return [name for name in tools if name in allowed_set]
 
 
 def _agent_allowed_skills(agent_doc: dict[str, Any], all_skills: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -291,7 +296,7 @@ def _handle_load_skill(
         trace.emit("skill", label, "error", elapsed_ms(t0), step_id=step_id, parent_id=parent_id, output_data=payload)
         return payload, None
 
-    unlocked = _skill_tools(name)
+    unlocked = _skill_tools(name, doc.get("allowed_tools"))
     payload = {"is_error": False, "skill": name, "unlocked_tools": unlocked, "instructions": doc["body"]}
     trace.emit(
         "skill", name, "ok", elapsed_ms(t0),
@@ -306,28 +311,22 @@ def _handle_domain_tool(
     args: Any,
     conversation_id: str,
     loaded_skills: dict[str, str],
+    allowed_tools: set[str] | None = None,
     *,
     parent_id: str | None = None,
+    caller_name: str = "subagent",
 ) -> dict[str, Any]:
-    """Invoke a domain MCP tool, allowed only after its owning skill is loaded."""
-    spec = TOOL_MAP.get(tool_name, {})
-    required_skill = str(spec.get("skill", ""))
-    if required_skill and required_skill not in loaded_skills:
-        result = error_payload(
-            "SKILL_NOT_LOADED",
-            f"Tool '{tool_name}' belongs to skill '{required_skill}', which has not been loaded yet.",
-            f"Call load_skill(skill_name='{required_skill}') first, then retry '{tool_name}'.",
-        )
-        trace.emit(
-            "tool", f"mcp:{tool_name}", "error", 0.05,
-            parent_id=parent_id, input_data=args, output_data=result,
-        )
-        return result
-
-    # Security: always enforce the real session conversation_id rather than trusting LLM-supplied values.
-    if isinstance(args, dict) and "conversation_id" in spec.get("inputSchema", {}).get("properties", {}):
-        args["conversation_id"] = conversation_id
-    return trace.run_tool(tool_name, args, parent_id=parent_id)
+    """Route a domain MCP tool call through the centralized permission gate."""
+    ctx = GateContext(
+        caller_role="subagent",
+        caller_name=caller_name,
+        conversation_id=conversation_id,
+        trace=trace,
+        parent_id=parent_id,
+        loaded_skills=loaded_skills,
+        unlocked_tools=allowed_tools if allowed_tools is not None else set(),
+    )
+    return authorize_and_execute(ctx, tool_name, args)
 
 
 def _run_subagent_loop(
@@ -360,6 +359,7 @@ def _run_subagent_loop(
     )
     allowed_skills = _agent_allowed_skills(agent_doc, all_skills)
     loaded_skills: dict[str, str] = {}
+    unlocked_tools: set[str] = set()
 
     messages: list[dict[str, Any]] = [
         {
@@ -371,7 +371,7 @@ def _run_subagent_loop(
     messages.append({"role": "user", "content": task})
 
     for turn in range(1, MAX_SUBAGENT_TURNS + 1):
-        tools = to_openai_tools_for_skills(list(allowed_skills), set(loaded_skills))
+        tools = to_openai_tools_for_skills(list(allowed_skills), set(loaded_skills), unlocked_tools)
         t_llm = time.perf_counter()
         step_name = f"llm:{agent_name}:turn_{turn}"
         llm_step_id = trace.emit("llm", step_name, "running", parent_id=agent_step_id)
@@ -425,17 +425,33 @@ def _run_subagent_loop(
             return payload
 
         messages.append(llm_res["raw_message"])
+        gate_ctx = GateContext(
+            caller_role="subagent",
+            caller_name=agent_name,
+            conversation_id=conversation_id,
+            trace=trace,
+            parent_id=agent_step_id,
+            allowed_skills=allowed_skills,
+            loaded_skills=loaded_skills,
+            unlocked_tools=unlocked_tools,
+        )
+
+        def _load_skill_via_gate(skill_args: Any) -> dict[str, Any]:
+            res, step_id = _handle_load_skill(trace, skill_args, allowed_skills, parent_id=agent_step_id)
+            if step_id:
+                loaded_skills[res["skill"]] = step_id
+                unlocked_tools.update(res.get("unlocked_tools") or [])
+            return res
+
         for tc in tool_calls:
             tool_name = str(tc.get("function", {}).get("name", ""))
             args = _parse_args(tc.get("function", {}).get("arguments", "{}"))
-            if tool_name == "load_skill":
-                result, step_id = _handle_load_skill(trace, args, allowed_skills, parent_id=agent_step_id)
-                if step_id:
-                    loaded_skills[result["skill"]] = step_id
-            else:
-                result = _handle_domain_tool(
-                    trace, tool_name, args, conversation_id, loaded_skills, parent_id=agent_step_id
-                )
+            result = authorize_and_execute(
+                gate_ctx,
+                tool_name,
+                args,
+                load_skill_handler=_load_skill_via_gate,
+            )
             messages.append(
                 {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(result, ensure_ascii=False)}
             )
@@ -573,32 +589,38 @@ def _run_llm_loop(
             return _validate_and_repair_output(trace, settings, messages, llm_res, parent_id=root_id)
 
         messages.append(llm_res["raw_message"])
+        orch_gate_ctx = GateContext(
+            caller_role="orchestrator",
+            caller_name=ROOT_AGENT,
+            conversation_id=conversation_id,
+            trace=trace,
+            parent_id=root_id,
+            allowed_subagents=set(agents),
+        )
+
+        def _delegate_via_gate(agent_name: str, task: str) -> dict[str, Any]:
+            return _run_subagent_loop(
+                trace,
+                settings,
+                agent_name,
+                task,
+                history,
+                conversation_id,
+                now_label,
+                agents,
+                skills,
+                parent_id=root_id,
+            )
+
         for tc in tool_calls:
             tool_name = str(tc.get("function", {}).get("name", ""))
             args = _parse_args(tc.get("function", {}).get("arguments", "{}"))
-
-            if tool_name == "delegate_agent" and isinstance(args, dict):
-                agent_name = str(args.get("agent_name", ""))
-                task = str(args.get("task", "")).strip() or "Handle the customer's current request."
-                result = _run_subagent_loop(
-                    trace,
-                    settings,
-                    agent_name,
-                    task,
-                    history,
-                    conversation_id,
-                    now_label,
-                    agents,
-                    skills,
-                    parent_id=root_id,
-                )
-            else:
-                result = error_payload(
-                    "TOOL_NOT_ALLOWED",
-                    f"Orchestrator cannot call '{tool_name}' directly.",
-                    "Use only `delegate_agent(agent_name, task)` to delegate work to a specialist subagent.",
-                )
-
+            result = authorize_and_execute(
+                orch_gate_ctx,
+                tool_name,
+                args,
+                delegate_handler=_delegate_via_gate,
+            )
             messages.append(
                 {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(result, ensure_ascii=False)}
             )
