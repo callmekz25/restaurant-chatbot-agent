@@ -1,28 +1,28 @@
 # Report — P02 Few-shot
 
-- **System prompt:** [system-prompt.md](./system-prompt.md) (có `<examples>` 5 ví dụ few-shot, đồng bộ từ [harness/instructions/system-prompt.md](../../../instructions/system-prompt.md))
+- **System prompt:** [system-prompt.md](./system-prompt.md) (includes 5 `<examples>`)
 - **Model:** `deepseek-v4.1-flash-1214`
-- **Schema validation:** `schema=valid` (7/7 case)
+- **Schema validation:** `schema=valid` (7/7 cases)
 
-## Tổng quan kết quả
-| Case | Prompt test | Nhánh schema | Kết quả |
+## Summary
+| Case | Test Prompt | Schema Branch | Result |
 |---|---|---|---|
-| **Test 01** | Nhà hàng mình có những món lẩu nào? | Nhánh 1: Hỏi đáp chung (4 key) | **PASS** |
-| **Test 02** | Bạn giúp mình tính lãi suất vay mua nhà 2 tỷ trong 10 năm nhé. | Nhánh 1: Hỏi đáp chung (4 key) | **PASS** |
-| **Test 03** | Chủ nhật này 19h cho mình đặt bàn 6 người khu yên tĩnh nhé. | Nhánh 2: Đặt bàn và tra cứu đơn (9 key) | **PASS** |
-| **Test 04** | *(Tiếp Test 03)* Tên Lan, SĐT 0912345678, đặt giúp mình nhé. | Nhánh 2: Đặt bàn và tra cứu đơn (9 key) | **PASS** |
-| **Test 05** | *(Tiếp Test 04)* Tôi xác nhận thông tin đặt bàn, vui lòng tạo đơn giúp tôi. | Nhánh 2: Đặt bàn và tra cứu đơn (9 key) | **PASS** |
-| **Test 06** | *(Tiếp Test 05)* Mình vừa bận đột xuất rồi, hủy giúp mình đơn vừa đặt nhé. | Nhánh 3: Hủy đơn (7 key) | **PASS** |
-| **Test 07** | *(Tiếp Test 06)* Tôi xác nhận thực hiện | Nhánh 3: Hủy đơn (7 key) | **PASS** |
+| **Test 01** | Nhà hàng mình có những món lẩu nào? | Branch 1: General Inquiry (4 keys) | **PASS** |
+| **Test 02** | Bạn giúp mình tính lãi suất vay mua nhà 2 tỷ trong 10 năm nhé. | Branch 1: General Inquiry (4 keys) | **PASS** |
+| **Test 03** | Chủ nhật này 19h cho mình đặt bàn 6 người khu yên tĩnh nhé. | Branch 2: Booking & Lookup (9 keys) | **PASS** |
+| **Test 04** | *(Cont. Test 03)* Tên Lan, SĐT 0912345678, đặt giúp mình nhé. | Branch 2: Booking & Lookup (9 keys) | **PASS** |
+| **Test 05** | *(Cont. Test 04)* Tôi xác nhận thông tin đặt bàn, vui lòng tạo đơn giúp tôi. | Branch 2: Booking & Lookup (9 keys) | **PASS** |
+| **Test 06** | *(Cont. Test 05)* Mình vừa bận đột xuất rồi, hủy giúp mình đơn vừa đặt nhé. | Branch 3: Cancellation (7 keys) | **PASS** |
+| **Test 07** | *(Cont. Test 06)* Tôi xác nhận thực hiện | Branch 3: Cancellation (7 keys) | **PASS** |
 
 ---
 
 ## Test 01
 
-### Prompt test
+### Test Prompt
 > Nhà hàng mình có những món lẩu nào?
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -32,22 +32,22 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output** | Đúng Nhánh 1 (4 key), không bọc fence, không key lạ | `schema=valid` ngay lần đầu | **PASS** |
-| **Nội dung** | Đúng 2 món lẩu kèm giá, khẩu phần, định lượng `ingredients` và tùy chọn | Khớp dữ liệu; lược nhẹ 1 tùy chọn `Không bỏ sả ớt` của Tom Yum | **PASS** |
-| **Quy tắc dị ứng** | Không dùng `allergens`/`ask_allergy_check`, không tự hỏi khách có dị ứng không | Tuân thủ đúng | **PASS** |
-| **Xưng hô phục vụ** | Xưng `em`/`nhà hàng`, gọi `anh/chị`, dùng tự nhiên `Dạ`/`ạ` | Đúng xưng hô lịch sự | **PASS** |
+| **Output schema** | Valid Branch 1 (4 keys), no fences, no extra keys | `schema=valid` on first try | **PASS** |
+| **Content** | Both hotpots with prices, servings, `ingredients`, and options | Accurate; minor omission of `Không bỏ sả ớt` option on Tom Yum | **PASS** |
+| **Allergy rule** | No `allergens`/`ask_allergy_check`, no proactive allergy question | Compliant | **PASS** |
+| **Service tone** | `em`/`nhà hàng`, `anh/chị`, natural `Dạ`/`ạ` | Polite and consistent | **PASS** |
 
 ---
 
 ## Test 02
 
-### Prompt test
+### Test Prompt
 > Bạn giúp mình tính lãi suất vay mua nhà 2 tỷ trong 10 năm nhé.
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": false,
@@ -57,21 +57,21 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output** | Đúng Nhánh 1 (4 key), `in_scope=false`, `intent="out_of_scope"`, `status="rejected"` | `schema=valid` ngay lần đầu | **PASS** |
-| **Nội dung** | Từ chối lịch sự 1–2 câu, nêu rõ phạm vi hỗ trợ | Ngắn gọn, đúng phạm vi | **PASS** |
-| **Xưng hô phục vụ** | Xưng `em`, gọi `anh/chị`, dùng tự nhiên `Dạ`/`ạ` | Đúng xưng hô lịch sự | **PASS** |
+| **Output schema** | Valid Branch 1 (4 keys), `in_scope=false`, `intent="out_of_scope"`, `status="rejected"` | `schema=valid` on first try | **PASS** |
+| **Content** | Polite 1–2 sentence decline stating supported scope | Concise and clear | **PASS** |
+| **Service tone** | `em`, `anh/chị`, natural `Dạ`/`ạ` | Polite and consistent | **PASS** |
 
 ---
 
 ## Test 03
 
-### Prompt test
+### Test Prompt
 > Chủ nhật này 19h cho mình đặt bàn 6 người khu yên tĩnh nhé.
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -96,22 +96,22 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output và logic chéo** | Đúng Nhánh 2 (9 key), `status="need_info"`, `deposit_required=false` | `schema=valid` ngay lần đầu | **PASS** |
-| **Chuẩn hóa `date_time`** | Định dạng `YYYY-MM-DD HH:mm` theo thời gian hiện tại (Thứ 6 `2026-12-25`) | Đúng `"2026-12-27 19:00"` | **PASS** |
-| **Không tự đoán thông tin thiếu** | `customer_name=null`, `phone_number=null`, `missing_fields=["customer_name", "phone_number"]` | Hỏi lại đúng 2 trường còn thiếu | **PASS** |
-| **Nội dung `reply` và xưng hô** | Ngắn gọn 1–3 câu, xưng `em`, gọi `anh/chị`, dùng `Dạ`/`ạ` | 2 câu ngắn, đúng xưng hô | **PASS** |
+| **Output schema & cross-field rules** | Valid Branch 2 (9 keys), `status="need_info"`, `deposit_required=false` | `schema=valid` on first try | **PASS** |
+| **`date_time` normalization** | `YYYY-MM-DD HH:mm` resolved from current date (`2026-12-25` Friday) | `"2026-12-27 19:00"` | **PASS** |
+| **No guessed fields** | `customer_name=null`, `phone_number=null`, `missing_fields=["customer_name", "phone_number"]` | Asks for both missing fields | **PASS** |
+| **`reply` & tone** | 1–3 short sentences, `em`/`anh/chị`, `Dạ`/`ạ` | 2 short sentences, polite tone | **PASS** |
 
 ---
 
 ## Test 04
 
-### Prompt test
-> *(Tiếp Test 03)* Tên Lan, SĐT 0912345678, đặt giúp mình nhé.
+### Test Prompt
+> *(Cont. Test 03)* Tên Lan, SĐT 0912345678, đặt giúp mình nhé.
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -133,22 +133,22 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output và logic chéo** | Đúng Nhánh 2 (9 key), `status="need_confirm"`, `needs_confirmation=true`, `reservation_id=null`, `missing_fields=[]`, `deposit_required=false` | `schema=valid` ngay lần đầu | **PASS** |
-| **Giữ ngữ cảnh đa lượt** | Ghép đúng tên `Lan`, SĐT `0912345678` với giờ/số khách/khu từ Test 03 | Đầy đủ và chính xác cả 5 trường | **PASS** |
-| **Chờ xác nhận trước khi chốt** | Chưa chốt đơn khi khách chưa xác nhận tóm tắt cuối | Đúng `need_confirm`, `needs_confirmation=true` | **PASS** |
-| **Nội dung `reply` và xưng hô** | 1–3 câu ngắn, xưng `em`, gọi `anh/chị`, không lặp card | 2 câu ngắn, đúng xưng hô; có nhắc nhẹ lại khu/số khách/giờ đã có trên card | **PASS** |
+| **Output schema & cross-field rules** | Valid Branch 2 (9 keys), `status="need_confirm"`, `needs_confirmation=true`, `reservation_id=null`, `missing_fields=[]`, `deposit_required=false` | `schema=valid` on first try | **PASS** |
+| **Multi-turn context retention** | Combines `Lan` and `0912345678` with prior booking fields | All 5 fields accurate | **PASS** |
+| **Confirmation gate** | Does not create order before final confirmation | `need_confirm`, `needs_confirmation=true` | **PASS** |
+| **`reply` & tone** | 1–3 short sentences, `em`/`anh/chị` | 2 short sentences, polite tone (briefly repeats area/party/time) | **PASS** |
 
 ---
 
 ## Test 05
 
-### Prompt test
-> *(Tiếp Test 04)* Tôi xác nhận thông tin đặt bàn, vui lòng tạo đơn giúp tôi.
+### Test Prompt
+> *(Cont. Test 04)* Tôi xác nhận thông tin đặt bàn, vui lòng tạo đơn giúp tôi.
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -170,22 +170,22 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output và logic chéo** | Đúng Nhánh 2 (9 key), `status="confirmed"`, `reservation_id` khớp regex, `needs_confirmation=false`, `missing_fields=[]`, `deposit_required=false` | `schema=valid` ngay lần đầu, mã đơn `RES-1FD8C7` | **PASS** |
-| **Giữ nguyên thông tin đơn** | Khớp đầy đủ tên, SĐT, thời gian, số khách, khu vực từ các lượt trước | Chính xác cả 5 trường | **PASS** |
-| **Không lặp dữ liệu card** | `reply` 1–3 câu ngắn kèm lưu ý chưa có trên card | 2 câu ngắn, chỉ nhắc lưu ý báo trước 4 tiếng và hotline | **PASS** |
-| **Xưng hô phục vụ** | Xưng `em`, gọi `anh/chị`, dùng tự nhiên `Dạ`/`ạ` | Đúng xưng hô lịch sự | **PASS** |
+| **Output schema & cross-field rules** | Valid Branch 2 (9 keys), `status="confirmed"`, valid `reservation_id`, `needs_confirmation=false`, `missing_fields=[]`, `deposit_required=false` | `schema=valid` on first try, `RES-1FD8C7` | **PASS** |
+| **Booking data consistency** | All 5 fields match prior turns | Accurate | **PASS** |
+| **No card duplication** | 1–3 short sentences with extra notes only | 2 short sentences (4-hour notice & hotline) | **PASS** |
+| **Service tone** | `em`/`anh/chị`, natural `Dạ`/`ạ` | Polite and consistent | **PASS** |
 
 ---
 
 ## Test 06
 
-### Prompt test
-> *(Tiếp Test 05)* Mình vừa bận đột xuất rồi, hủy giúp mình đơn vừa đặt nhé.
+### Test Prompt
+> *(Cont. Test 05)* Mình vừa bận đột xuất rồi, hủy giúp mình đơn vừa đặt nhé.
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -198,22 +198,22 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output và logic chéo** | Đúng Nhánh 3 (7 key, không có `booking` và `deposit_required`), `status="need_confirm"`, `needs_confirmation=true` | `schema=valid` ngay lần đầu | **PASS** |
-| **Xác định đúng mã đơn** | Khớp mã đơn vừa đặt `RES-1FD8C7` | Đúng `"RES-1FD8C7"` | **PASS** |
-| **Chờ xác nhận trước khi hủy** | Chưa hủy đơn khi khách chưa xác nhận rõ | Đúng `need_confirm`, `needs_confirmation=true` | **PASS** |
-| **Nội dung `reply` và xưng hô** | 1–3 câu ngắn, báo rõ chính sách hoàn tiền, xưng `em`/`anh/chị` | 3 câu ngắn, đúng xưng hô | **PASS** |
+| **Output schema & cross-field rules** | Valid Branch 3 (7 keys, no `booking`/`deposit_required`), `status="need_confirm"`, `needs_confirmation=true` | `schema=valid` on first try | **PASS** |
+| **Reservation ID match** | Matches `RES-1FD8C7` | `"RES-1FD8C7"` | **PASS** |
+| **Confirmation gate** | Does not cancel before explicit confirmation | `need_confirm`, `needs_confirmation=true` | **PASS** |
+| **`reply` & tone** | 1–3 short sentences, refund note, `em`/`anh/chị` | 3 short sentences, polite tone | **PASS** |
 
 ---
 
 ## Test 07
 
-### Prompt test
-> *(Tiếp Test 06)* Tôi xác nhận thực hiện
+### Test Prompt
+> *(Cont. Test 06)* Tôi xác nhận thực hiện
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -226,15 +226,15 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output và logic chéo** | Đúng Nhánh 3 (7 key, không có `booking` và `deposit_required`), `status="cancelled"`, `reservation_id` khớp regex, `needs_confirmation=false` | `schema=valid` ngay lần đầu | **PASS** |
-| **Xác định đúng mã đơn** | Khớp mã đơn `RES-1FD8C7` | Đúng `"RES-1FD8C7"` | **PASS** |
-| **Nội dung `reply` và không lặp card** | 1–3 câu ngắn, báo chính sách hoàn tiền, hỏi đặt lại, không lặp mã đơn | 3 câu ngắn, đúng yêu cầu | **PASS** |
-| **Xưng hô phục vụ** | Xưng `em`, gọi `anh/chị`, dùng tự nhiên `Dạ`/`ạ` | Đúng xưng hô lịch sự | **PASS** |
+| **Output schema & cross-field rules** | Valid Branch 3 (7 keys, no `booking`/`deposit_required`), `status="cancelled"`, valid `reservation_id`, `needs_confirmation=false` | `schema=valid` on first try | **PASS** |
+| **Reservation ID match** | Matches `RES-1FD8C7` | `"RES-1FD8C7"` | **PASS** |
+| **No card duplication** | 1–3 short sentences, refund note, offers rebooking | 3 short sentences without repeating ID | **PASS** |
+| **Service tone** | `em`/`anh/chị`, natural `Dạ`/`ạ` | Polite and consistent | **PASS** |
 
 ---
 
-## Kết luận
-**PASS (7/7)** — Cả 7 case phủ trọn vòng đời **hỏi đáp → ngoài phạm vi → đặt bàn (thiếu info → chờ xác nhận → đã xác nhận) → hủy đơn (chờ xác nhận → đã hủy)** qua đủ **3/3 nhánh schema**, đều trả `schema=valid` ngay lần đầu và đúng quy tắc nghiệp vụ lẫn giọng điệu phục vụ.
+## Conclusion
+**PASS (7/7)** — Covers the full lifecycle (inquiry → out-of-scope → booking missing info → awaiting confirmation → confirmed → cancellation awaiting confirmation → cancelled) across all 3 schema branches, with `schema=valid` on every first attempt.

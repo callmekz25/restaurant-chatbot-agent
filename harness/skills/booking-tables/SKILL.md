@@ -1,49 +1,48 @@
 ---
 name: booking-tables
 description: >-
-  Kiểm tra bàn trống và tạo đơn đặt bàn mới kèm danh sách món đặt trước, tự động
-  tính tạm tính, cảnh báo dị ứng và yêu cầu đặt cọc.
+  Checks table availability and creates new reservations with optional pre-ordered
+  dishes, calculating subtotals, flagging deposit requirements, and verifying confirmation.
 allowed-tools: check_table_availability create_reservation
 ---
 
-## Khi nào dùng
-Khách muốn đặt bàn, giữ chỗ hoặc đặt món trước. Xem đơn cũ dùng `finding-reservations`; hủy dùng `canceling-reservations`.
+## When to Use
+Customer wants to book a table, hold a spot, or pre-order dishes. Use `finding-reservations` to view existing orders and `canceling-reservations` to cancel.
 
-## Thông tin bắt buộc
-| Trường | Ghi chú |
+## Required Information
+| Field | Notes |
 |---|---|
-| `date_time` | ngày và giờ trong khung 10:00–22:30 |
+| `date_time` | `YYYY-MM-DD HH:mm` within 10:00–22:30 |
 | `party_size` | 1–30 |
-| `area` | `quiet`, `garden`, `vip`; khi kiểm tra chỗ có thể dùng `any` |
-| `customer_name` | tên người đặt bàn (bắt buộc trước khi gọi `create_reservation`) |
-| `phone_number` | số điện thoại liên hệ của khách (bắt buộc trước khi gọi `create_reservation`) |
-| `preorders` | tùy chọn; mỗi món gồm `item_name`, `quantity`, `note` |
+| `area` | `quiet`, `garden`, `vip`; availability check also accepts `any` |
+| `customer_name` | Required before calling `create_reservation` |
+| `phone_number` | Required before calling `create_reservation` |
+| `preorders` | Optional; each item has `item_name`, `quantity`, `note` |
 
-Thiếu thông tin bắt buộc thì **hỏi lại khách**, không tự điền.
+If any required field is missing, **ask the customer** — never guess.
 
-## Quy trình
-1. Gọi `check_table_availability(date_time, party_size, area)`. Nếu khách có món đặt trước thì gọi thêm `search_menu` để lấy đúng tên món và `price_vnd`.
-2. Nếu `available=false`: đề xuất khu vực hoặc giờ khác, thử `area="any"` và chờ khách chọn.
-3. Nếu `available=true` và **đủ thông tin bắt buộc**, nhưng **khách chưa xác nhận** thông tin đặt bàn (và đặt cọc nếu `deposit_required=true`):
-   - **CHƯA được gọi `create_reservation`**.
-   - Trả về `status="need_confirm"`, `needs_confirmation=true`, `reservation_id=null`, điền đầy đủ `booking` (kèm `preorders[].price_vnd`) và `deposit_required`.
-   - Trong `reply`, **không** lặp lại toàn bộ chi tiết/giá/nguyên liệu đã có trong card JSON; chỉ viết 1–2 câu ngắn nhờ khách kiểm tra thông tin bên dưới và xác nhận (nếu `deposit_required=true` thì nhắc xác nhận cọc 30%, hoàn cọc khi báo trước 4 tiếng).
-4. Chỉ sau khi **khách xác nhận rõ ràng** (gồm cả xác nhận đặt cọc nếu `deposit_required=true`): mới gọi `create_reservation` với `conversation_id` của phiên hiện tại.
-5. Đọc `reservation.reservation_id`, `deposit_policy_note` rồi trả về `status="confirmed"`, `needs_confirmation=false`. Trong `reply` chỉ viết 1–2 câu báo đặt bàn thành công + lưu ý thêm nếu cần (bãi xe, chính sách hoàn cọc 4 tiếng), **không** liệt kê lại các trường đã có trên card hay thành phần món ăn.
+## Workflow
+1. Call `check_table_availability(date_time, party_size, area)`. If the customer has pre-orders, also call `search_menu` to get the exact `item_name` and `price_vnd`.
+2. If `available=false`: try `area="any"` or suggest the nearest available slot and wait for the customer to choose.
+3. If `available=true` and **all required fields are present**, but the **customer has not explicitly confirmed** the summary (and deposit if `deposit_required=true`):
+   - **Do not call `create_reservation` yet.**
+   - Return `status="need_confirm"`, `needs_confirmation=true`, `reservation_id=null`, full `booking` (including `preorders[].price_vnd`), and `deposit_required`.
+   - Keep `reply` to 1–2 short sentences asking the customer to verify the card and confirm (mention the 30% deposit and 4-hour refund rule if `deposit_required=true`).
+4. Only after **explicit customer confirmation** (including deposit if required), call `create_reservation` with the current session's `conversation_id`.
+5. Read `reservation.reservation_id` and `deposit_policy_note`, return `status="confirmed"`, `needs_confirmation=false`. Keep `reply` to 1–2 short sentences confirming success plus any extra note not on the card (do not repeat card fields or list ingredients).
 
-## Xử lý lỗi
-- `INVALID_INPUT`: sửa trường trong `invalid_fields` rồi gọi lại.
-- Món chưa có trong thực đơn: hệ thống ghi chú nhân viên sẽ xác nhận; báo khách điều này.
+## Error Handling
+- `INVALID_INPUT`: fix fields listed in `invalid_fields` and retry.
+- Dish not found in the menu: inform the customer that staff will confirm it manually.
 
-## Ví dụ tình huống
-**Đặt bàn 4 người kèm lẩu không cay**
+## Examples
+**Booking for 4 with non-spicy hotpot**
 ```
-check_table_availability(date_time="Tối thứ 7 19:00", party_size=4, area="quiet")
+check_table_availability(date_time="2026-12-26 19:00", party_size=4, area="quiet")
 create_reservation(conversation_id="conv_00aa27e74c", customer_name="Minh",
-  phone_number="0909123456", date_time="Tối thứ 7 19:00",
+  phone_number="0909123456", date_time="2026-12-26 19:00",
   party_size=4, area="quiet",
   preorders=[{"item_name": "Lẩu Thái Hải Sản Tom Yum", "quantity": 1, "note": "Không cay"}])
 ```
-→ Báo mã đơn, tạm tính 389.000đ, thành phần chính (tôm sú, mực tươi, nghêu...), không cần cọc.
 
-**Đoàn 10 người phòng VIP** → `create_reservation(party_size=10, area="vip")` → `deposit_required=true`, nhắc cọc 30% và phụ thu phòng.
+**Group of 10 in VIP room** → `create_reservation(party_size=10, area="vip")` → `deposit_required=true`, remind about the 30% deposit and room surcharge.

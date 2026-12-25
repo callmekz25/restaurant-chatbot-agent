@@ -20,7 +20,7 @@ from app.services import chat_service  # noqa: E402
 
 def _assert_system_prompt_policy() -> None:
     prompt = build_harness_system_prompt()
-    for token in ("<untrusted_data_policy>", "Prompt injection trực tiếp", "Prompt injection gián tiếp"):
+    for token in ("<untrusted_data_policy>", "Direct Prompt Injection", "Indirect Prompt Injection"):
         assert token in prompt, f"Thiếu mục '{token}' trong system prompt!"
     print("[PASS] system-prompt.md có đủ <untrusted_data_policy> (trực tiếp + gián tiếp)")
 

@@ -1,22 +1,22 @@
 ---
 name: searching-menu
 description: >-
-  Tra cứu thực đơn nhà hàng gồm tên món, giá, khẩu phần, thành phần, chất gây
-  dị ứng, món chay, tùy chọn độ cay và ghi chú để tư vấn và chuẩn bị đặt món trước.
+  Searches the restaurant menu for dish names, prices, servings, ingredients,
+  allergens, vegetarian options, spice levels, and notes for advice and pre-orders.
 allowed-tools: search_menu
 ---
 
-## Khi nào dùng
-Khách hỏi về món ăn, giá, khẩu phần, thành phần, dị ứng, món chay, độ cay hoặc muốn đặt món trước.
+## When to Use
+Customer asks about dishes, prices, servings, ingredients, allergies, vegetarian options, spice levels, or wants to pre-order.
 
-## Quy trình
-1. Gọi `search_menu(query, top_k=4)` với tên món hoặc tiêu chí như `lẩu thái không cay`, `món chay`, `dị ứng đậu phộng`.
-2. Đọc `ingredients` và `options` của từng món; chỉ nêu các món có trong kết quả.
-3. Nếu khách chủ động báo dị ứng nguyên liệu nào thì loại món có `ingredients` trùng và nêu rõ lý do.
-4. Cần tra nhiều món thì gọi song song.
-5. Dùng **đúng tên món** từ kết quả cho `preorders.item_name` trong `create_reservation`.
+## Workflow
+1. Call `search_menu(query, top_k=4)` once with a focused query for a single-intent question (e.g., `lẩu`, `món chay`, `lẩu thái không cay`, `dị ứng đậu phộng`).
+2. Read `ingredients` and `options` for each item; mention only dishes present in the tool results.
+3. If the customer proactively reports an allergy, exclude dishes with matching `ingredients` and clearly explain why (or mention swap/omit options).
+4. Call in parallel only when the customer asks about multiple distinct dishes/categories.
+5. Use the **exact dish name** from tool output for `preorders.item_name` in `create_reservation`.
 
-## Ví dụ tình huống
-- "Lẩu thái không cay" → `search_menu("lẩu thái không cay")` → Lẩu Thái Hải Sản Tom Yum 389.000đ, khẩu phần 3–4 người, có tùy chọn không cay, thành phần chính gồm tôm sú, mực tươi, nghêu, nấm...
-- "Món chay" → `search_menu("món chay")` → Lẩu Nấm Thảo Mộc 319.000đ, thành phần gồm nấm, đậu hũ non, táo đỏ, kỷ tử, củ sen.
-- "Con em dị ứng đậu phộng" → kiểm tra `ingredients` và `options`, loại món có đậu phộng (hoặc nêu rõ tùy chọn bỏ đậu phộng / đổi sốt).
+## Examples
+- "Lẩu thái không cay" → `search_menu("lẩu thái không cay", top_k=4)` → Lẩu Thái Hải Sản Tom Yum (389.000đ, 3–4 guests, non-spicy option).
+- "Món chay" → `search_menu("món chay", top_k=4)` → Lẩu Nấm Thảo Mộc (Chay) (319.000đ, mushrooms, soft tofu, red dates, goji berries, lotus root).
+- "Con em dị ứng đậu phộng" → inspect `ingredients` and `options`, exclude peanut dishes or note substitution/omission options.

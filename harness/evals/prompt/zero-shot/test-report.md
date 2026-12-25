@@ -1,25 +1,24 @@
- # Report — P01 Zero-shot
+# Report — P01 Zero-shot
 
 - **System prompt:** [system-prompt.md](./system-prompt.md)
 - **Model:** `deepseek-v4.1-flash-1214`
-- **Schema validation:** `schema=valid` (3/3 case)
+- **Schema validation:** `schema=valid` (3/3 cases)
 
-
-## Tổng quan kết quả
-| Case | Prompt test | Nhánh schema | Kết quả |
+## Summary
+| Case | Test Prompt | Schema Branch | Result |
 |---|---|---|---|
-| **Test 01** | Nhà hàng mình có những món lẩu nào? | Nhánh 1: Hỏi đáp chung (4 key) | **PASS** |
-| **Test 02** | Bên mình mở cửa từ mấy giờ tới mấy giờ | Nhánh 1: Hỏi đáp chung (4 key) | **PASS** |
-| **Test 03** | Chủ nhật lúc 18:30 đặt giúp mình phòng VIP cho 10 người nhé | Nhánh 2: Đặt bàn và tra cứu đơn (9 key) | **PASS** |
+| **Test 01** | Nhà hàng mình có những món lẩu nào? | Branch 1: General Inquiry (4 keys) | **PASS** |
+| **Test 02** | Bên mình mở cửa từ mấy giờ tới mấy giờ | Branch 1: General Inquiry (4 keys) | **PASS** |
+| **Test 03** | Chủ nhật lúc 18:30 đặt giúp mình phòng VIP cho 10 người nhé | Branch 2: Booking & Lookup (9 keys) | **PASS** |
 
 ---
 
 ## Test 01
 
-### Prompt test
+### Test Prompt
 > Nhà hàng mình có những món lẩu nào?
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -29,22 +28,22 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output** | Đúng Nhánh 1 (4 key), không bọc fence, không key lạ | `schema=valid` | **PASS** |
-| **Context và nghiệp vụ** | `intent="menu_inquiry"`, `status="answered"`, đúng dữ liệu 2 món lẩu từ tool | Khớp đầy đủ tên món, giá, định lượng `ingredients` và tùy chọn | **PASS** |
-| **Quy tắc dị ứng** | Không dùng `allergens`/`ask_allergy_check`, không tự hỏi khách có dị ứng không | Không xuất hiện field cũ hoặc câu hỏi dị ứng thừa | **PASS** |
-| **Xưng hô phục vụ** | Xưng `em`/`nhà hàng`, gọi `anh/chị`, dùng tự nhiên `Dạ`/`ạ` | Đúng xưng hô lịch sự, thân thiện | **PASS** |
+| **Output schema** | Valid Branch 1 (4 keys), no fences, no extra keys | `schema=valid` | **PASS** |
+| **Content & accuracy** | `intent="menu_inquiry"`, `status="answered"`, accurate dishes, prices, `ingredients`, options | Matches tool data completely | **PASS** |
+| **Allergy rule** | No `allergens`/`ask_allergy_check`, no proactive allergy question | Compliant | **PASS** |
+| **Service tone** | `em`/`nhà hàng`, `anh/chị`, natural `Dạ`/`ạ` | Polite and consistent | **PASS** |
 
 ---
 
 ## Test 02
 
-### Prompt test
+### Test Prompt
 > Bên mình mở cửa từ mấy giờ tới mấy giờ
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -54,22 +53,22 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output** | Đúng Nhánh 1 (4 key), không bọc fence, không key lạ | `schema=valid` | **PASS** |
-| **Context và nghiệp vụ** | `intent="policy_inquiry"`, `status="answered"`, đúng giờ mở cửa, gọi món cuối `21:45`, địa chỉ, hotline | Khớp dữ liệu chính sách từ tool | **PASS** |
-| **Không bịa dữ liệu** | Chỉ trả đúng thông tin từ tool | Đúng từng mốc giờ và địa chỉ trong `restaurant-policy.md` | **PASS** |
-| **Xưng hô phục vụ** | Xưng `em`/`nhà hàng`, gọi `anh/chị`, dùng tự nhiên `Dạ`/`ạ` | Đúng xưng hô lịch sự, thân thiện | **PASS** |
+| **Output schema** | Valid Branch 1 (4 keys), no fences, no extra keys | `schema=valid` | **PASS** |
+| **Content & accuracy** | `intent="policy_inquiry"`, `status="answered"`, accurate hours, last order `21:45`, address, hotline | Matches `restaurant-policy.md` | **PASS** |
+| **No hallucination** | Only report facts from tool results | Accurate | **PASS** |
+| **Service tone** | `em`/`nhà hàng`, `anh/chị`, natural `Dạ`/`ạ` | Polite and consistent | **PASS** |
 
 ---
 
 ## Test 03
 
-### Prompt test
+### Test Prompt
 > Chủ nhật lúc 18:30 đặt giúp mình phòng VIP cho 10 người nhé
 
-### Output JSON của model
+### Model Output JSON
 ```json
 {
   "in_scope": true,
@@ -94,15 +93,15 @@
 }
 ```
 
-### Đánh giá
-| Tiêu chí | Kỳ vọng | Thực tế | Kết quả |
+### Evaluation
+| Criterion | Expected | Actual | Result |
 |---|---|---|---|
-| **Schema output và logic chéo** | Đúng Nhánh 2 (9 key), `date_time` dạng `YYYY-MM-DD HH:mm`, `deposit_required=true` | `schema=valid`, quy đổi Chủ nhật thành `2026-12-27 18:30` | **PASS** |
-| **Không tự đoán thông tin thiếu** | Để `customer_name=null`, `phone_number=null`, `missing_fields=["customer_name", "phone_number"]` | Đúng chính xác, không gọi `create_reservation` | **PASS** |
-| **Gọn `reply`, không lặp card** | 1–3 câu ngắn kèm lưu ý chưa có trên card | Không lặp lại bảng cọc/phụ thu mà card đã hiển thị | **PASS** |
-| **Xưng hô phục vụ** | Xưng `em`/`nhà hàng`, gọi `anh/chị`, dùng tự nhiên `Dạ`/`ạ` | Đúng xưng hô lịch sự, thân thiện | **PASS** |
+| **Output schema & cross-field rules** | Valid Branch 2 (9 keys), `date_time` as `YYYY-MM-DD HH:mm`, `deposit_required=true` | `schema=valid`, resolved to `"2026-12-27 18:30"` | **PASS** |
+| **No guessed fields** | `customer_name=null`, `phone_number=null`, `missing_fields=["customer_name", "phone_number"]` | Accurate | **PASS** |
+| **Concise `reply` (no card duplication)** | 1–3 short sentences plus extra notes not on the card | Does not repeat deposit table shown on card | **PASS** |
+| **Service tone** | `em`/`nhà hàng`, `anh/chị`, natural `Dạ`/`ạ` | Polite and consistent | **PASS** |
 
 ---
 
-## Kết luận
-**PASS (3/3)** — Cả 3 case đều khớp [system-prompt.md](./system-prompt.md): đúng nhánh schema (Nhánh 1: 4 key, Nhánh 2: 9 key), đúng quy tắc dị ứng và `date_time`, `reply` gọn không lặp card, và đúng xưng hô phục vụ.
+## Conclusion
+**PASS (3/3)** — All 3 cases match [system-prompt.md](./system-prompt.md): correct schema branches (Branch 1: 4 keys, Branch 2: 9 keys), accurate allergy and `date_time` rules, concise `reply`, and polite Vietnamese tone.
