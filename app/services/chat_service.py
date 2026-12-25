@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator, model_validator
 
-from app.core.agent_loader import ROOT_AGENT, build_harness_system_prompt, load_agents, load_skills
+from app.core.agent_loader import ROOT_AGENT, load_agents, load_skills, render_harness_system_prompt
 from app.core.config import Settings, get_settings
 from app.mcp.schemas import TOOL_MAP, build_delegate_tool, error_payload, to_openai_tools_for_skills
 from app.repositories.conversation_repo import get_conversation_summary, save_conversation_summary
@@ -31,6 +31,14 @@ FALLBACK_REPLY = (
 MAX_SCHEMA_RETRIES = 3
 # Theo docs DeepSeek JSON Output: chỉ hỗ trợ `{"type": "json_object"}` (kèm hướng dẫn JSON + example trong prompt).
 JSON_RESPONSE_FORMAT: dict[str, str] = {"type": "json_object"}
+ROUTE_REASONING_EFFORT: dict[str, str] = {
+    "orchestrator": "low",
+    "restaurant-info-advisor": "low",
+    "menu-advisor": "low",
+    "reservation-advisor": "medium",
+    "repair": "low",
+    "compact": "low",
+}
 
 
 class _PreorderOutput(BaseModel):
@@ -367,7 +375,12 @@ def _run_subagent_loop(
         t_llm = time.perf_counter()
         step_name = f"llm:{agent_name}:turn_{turn}"
         llm_step_id = trace.emit("llm", step_name, "running", parent_id=agent_step_id)
-        llm_res = call_chat_completions(messages, settings, tools=tools)
+        llm_res = call_chat_completions(
+            messages,
+            settings,
+            tools=tools,
+            reasoning_effort=ROUTE_REASONING_EFFORT.get(agent_name, "low"),
+        )
         trace.emit(
             "llm",
             step_name,
@@ -489,7 +502,11 @@ def _validate_and_repair_output(
         step_name = f"llm:repair_{attempt + 1}"
         retry_step_id = trace.emit("llm", step_name, "running", parent_id=parent_id)
         current_res = call_chat_completions(
-            messages, settings, tools=None, response_format=JSON_RESPONSE_FORMAT
+            messages,
+            settings,
+            tools=None,
+            response_format=JSON_RESPONSE_FORMAT,
+            reasoning_effort=ROUTE_REASONING_EFFORT["repair"],
         )
         trace.emit(
             "llm",
@@ -530,7 +547,13 @@ def _run_llm_loop(
     for turn in range(1, MAX_AGENT_TURNS + 1):
         t_llm = time.perf_counter()
         llm_step_id = trace.emit("llm", f"llm:turn_{turn}", "running", parent_id=root_id)
-        llm_res = call_chat_completions(messages, settings, tools=tools, response_format=response_format)
+        llm_res = call_chat_completions(
+            messages,
+            settings,
+            tools=tools,
+            response_format=response_format,
+            reasoning_effort=ROUTE_REASONING_EFFORT["orchestrator"],
+        )
         llm_ms = elapsed_ms(t_llm)
 
         trace.emit(
@@ -670,7 +693,14 @@ def _compact_history(
 
     t_cmp = time.perf_counter()
     step_id = trace.emit("llm", "llm:compact", "running", parent_id=root_id)
-    res = call_chat_completions(compact_messages, settings, tools=None, response_format=None, max_tokens=800)
+    res = call_chat_completions(
+        compact_messages,
+        settings,
+        tools=None,
+        response_format=None,
+        max_tokens=800,
+        reasoning_effort=ROUTE_REASONING_EFFORT["compact"],
+    )
     trace.emit(
         "llm",
         "llm:compact",
@@ -710,9 +740,16 @@ def run_chat_pipeline(
 
     root_id = trace.emit("agent", ROOT_AGENT, "running")
 
+    prompt_meta: dict[str, str] | None = None
+
     def finish(reply: str, stop_reason: str, status: str, validation: str | None = None) -> tuple[str, dict[str, Any]]:
         total_ms = round(elapsed_ms(t0), 2)
         usage = trace.total_usage()
+        out: dict[str, Any] = {}
+        if validation:
+            out["validation"] = validation
+        if prompt_meta:
+            out["prompt"] = prompt_meta
         trace.emit(
             "agent",
             ROOT_AGENT,
@@ -720,7 +757,7 @@ def run_chat_pipeline(
             total_ms,
             step_id=root_id,
             usage=usage,
-            output_data={"validation": validation} if validation else None,
+            output_data=out or None,
         )
         return reply, trace.summary(stop_reason, settings.llm_model, total_ms)
 
@@ -735,13 +772,15 @@ def run_chat_pipeline(
     now = datetime.now()
     now_label = f"{now.strftime('%Y-%m-%d %H:%M')} ({weekdays_vi[now.weekday()]})"
 
-    system_content = (
-        f"{build_harness_system_prompt()}\n\n"
-        f"Thời gian hiện tại: `{now_label}`.\n"
-        f"conversation_id hiện tại: `{conversation_id}`."
-        if LOAD_SYSTEM_PROMPT
-        else ""
-    )
+    if LOAD_SYSTEM_PROMPT:
+        rendered_prompt, prompt_meta = render_harness_system_prompt()
+        system_content = (
+            f"{rendered_prompt}\n\n"
+            f"Thời gian hiện tại: `{now_label}`.\n"
+            f"conversation_id hiện tại: `{conversation_id}`."
+        )
+    else:
+        system_content = ""
     effective_history = _compact_history(
         trace, settings, conversation_id, system_content, history, user_message, root_id=root_id
     )

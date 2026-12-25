@@ -23,6 +23,7 @@ def call_chat_completions(
     response_format: dict[str, Any] | None = None,
     temperature: float = 0.2,
     max_tokens: int = 4096,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     if not settings.has_api_key:
         return _error_result("MISSING_API_KEY", "Chưa cấu hình LLM_API_KEY trong file restaurant-api/.env")
@@ -40,6 +41,8 @@ def call_chat_completions(
     }
     if response_format:
         payload["response_format"] = response_format
+    if reasoning_effort:
+        payload["reasoning_effort"] = reasoning_effort
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
