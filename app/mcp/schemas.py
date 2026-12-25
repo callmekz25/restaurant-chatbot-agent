@@ -1,5 +1,5 @@
-"""MCP tool schemas, validator đầu vào chặt chẽ và hợp đồng lỗi is_error tự sửa
-cho Chatbot Đặt Bàn Nhà Hàng & Đặt Món Trước."""
+"""MCP tool schemas, strict input validation, and `is_error` recovery payloads
+for the Restaurant Booking & Pre-Order Bot."""
 from __future__ import annotations
 
 import re
@@ -11,12 +11,12 @@ VALID_AREAS = [*BOOKABLE_AREAS, "any"]
 _CONVERSATION_ID = {
     "type": "string",
     "pattern": r"^[a-zA-Z0-9_-]{4,64}$",
-    "description": "ID cuộc hội thoại hiện tại; harness tự gán và giới hạn truy cập trong phiên này.",
+    "description": "Current conversation ID; enforced by the harness to restrict access to this session.",
 }
 _RESERVATION_ID = {
     "type": "string",
     "pattern": r"^RES-[A-Z0-9]{6,12}$",
-    "description": "Mã đặt bàn dạng RES-XXXXXX, ví dụ 'RES-A1B2C3'.",
+    "description": "Reservation ID formatted as RES-XXXXXX, e.g., 'RES-A1B2C3'.",
 }
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -24,9 +24,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "search_restaurant_info",
         "skill": "searching-policies",
         "description": (
-            "Tìm kiếm thông tin nhà hàng trong RAG/ChromaDB: giới thiệu quán, thực đơn tổng quan, "
-            "bãi đậu ô tô và xe máy, khu vực ngồi gồm quiet, garden, vip, giờ mở cửa, địa chỉ, "
-            "chính sách đặt cọc đoàn đông từ 8 khách và chính sách hủy/đổi bàn."
+            "Search restaurant info in RAG/ChromaDB: overview, menu summary, car/motorbike parking, "
+            "seating areas (quiet, garden, vip), opening hours, address, deposit policy for 8+ guests, "
+            "and cancellation/change policies."
         ),
         "inputSchema": {
             "type": "object",
@@ -37,14 +37,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 2,
                     "maxLength": 300,
-                    "description": "Câu truy vấn thông tin quán, ví dụ 'bãi đậu ô tô', 'đặt cọc đoàn đông'.",
+                    "description": "Restaurant info query, e.g. 'parking' or 'group deposit policy'.",
                 },
                 "top_k": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 5,
                     "default": 3,
-                    "description": "Số kết quả tối đa từ 1 đến 5.",
+                    "description": "Maximum results to return (1 to 5).",
                 },
             },
         },
@@ -53,8 +53,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "search_menu",
         "skill": "searching-menu",
         "description": (
-            "Tìm kiếm thực đơn nhà hàng trong RAG/ChromaDB kèm giá, khẩu phần, "
-            "thành phần nguyên liệu, chất gây dị ứng và tùy chọn độ cay hoặc ghi chú."
+            "Search the restaurant menu in RAG/ChromaDB with prices, servings, ingredients, "
+            "dietary info, spice levels, and customization options."
         ),
         "inputSchema": {
             "type": "object",
@@ -65,14 +65,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 2,
                     "maxLength": 300,
-                    "description": "Tên món ăn hoặc tiêu chí lọc thực đơn.",
+                    "description": "Dish name or menu filter query.",
                 },
                 "top_k": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 6,
                     "default": 4,
-                    "description": "Số món tối đa trả về từ 1 đến 6.",
+                    "description": "Maximum dishes to return (1 to 6).",
                 },
             },
         },
@@ -81,8 +81,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "check_table_availability",
         "skill": "booking-tables",
         "description": (
-            "Kiểm tra bàn trống trong SQLite theo thời gian, số khách và khu vực "
-            "'quiet', 'garden', 'vip' hoặc 'any'."
+            "Check table availability in SQLite by date/time, party size, and seating area "
+            "('quiet', 'garden', 'vip', or 'any')."
         ),
         "inputSchema": {
             "type": "object",
@@ -93,18 +93,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 80,
-                    "description": "Thời gian đặt bàn theo định dạng YYYY-MM-DD HH:mm (24h), ví dụ '2026-12-26 19:00'.",
+                    "description": "Reservation time in YYYY-MM-DD HH:mm (24h) format, e.g. '2026-12-26 19:00'.",
                 },
                 "party_size": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 30,
-                    "description": "Số lượng khách từ 1 đến 30.",
+                    "description": "Number of guests (1 to 30).",
                 },
                 "area": {
                     "type": "string",
                     "enum": VALID_AREAS,
-                    "description": "Khu vực chỗ ngồi mong muốn.",
+                    "description": "Preferred seating area.",
                 },
             },
         },
@@ -113,8 +113,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "create_reservation",
         "skill": "booking-tables",
         "description": (
-            "Tạo đơn đặt bàn nhà hàng kèm danh sách món đặt trước trong SQLite. "
-            "Tự động tính tạm tính, kiểm tra chất gây dị ứng và gắn cờ deposit_required nếu đoàn từ 8 khách hoặc chọn phòng VIP."
+            "Create a restaurant reservation with optional pre-ordered dishes in SQLite. "
+            "Computes subtotal, checks dish availability, and sets deposit_required when party_size >= 8 or area is 'vip'."
         ),
         "inputSchema": {
             "type": "object",
@@ -126,29 +126,29 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 80,
-                    "description": "Thời gian hẹn theo định dạng YYYY-MM-DD HH:mm (24h), ví dụ '2026-12-26 19:00'.",
+                    "description": "Reservation time in YYYY-MM-DD HH:mm (24h) format, e.g. '2026-12-26 19:00'.",
                 },
                 "party_size": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 30,
-                    "description": "Số khách từ 1 đến 30.",
+                    "description": "Number of guests (1 to 30).",
                 },
                 "area": {
                     "type": "string",
                     "enum": BOOKABLE_AREAS,
-                    "description": "Khu vực đặt bàn.",
+                    "description": "Booking seating area.",
                 },
                 "customer_name": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80,
-                    "description": "Tên người đặt bàn.",
+                    "description": "Customer full name.",
                 },
                 "phone_number": {
                     "type": "string",
                     "pattern": r"^[0-9+\-\s]{8,20}$",
-                    "description": "Số điện thoại liên hệ của khách, ví dụ '0909123456'.",
+                    "description": "Customer contact phone number, e.g. '0909123456'.",
                 },
                 "preorders": {
                     "type": "array",
@@ -163,7 +163,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "note": {"type": "string", "maxLength": 160},
                         },
                     },
-                    "description": "Danh sách món đặt trước, tùy chọn.",
+                    "description": "Optional list of pre-ordered dishes.",
                 },
             },
         },
@@ -171,7 +171,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "get_reservation",
         "skill": "finding-reservations",
-        "description": "Tra cứu thông tin đơn đặt bàn đã lưu trong SQLite theo reservation_id trong phiên hiện tại.",
+        "description": "Look up a reservation stored in SQLite by reservation_id within the current session.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -186,8 +186,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "list_reservations",
         "skill": "finding-reservations",
         "description": (
-            "Liệt kê các đơn đặt bàn của cuộc hội thoại hiện tại, mới nhất trước, kèm trạng thái "
-            "`confirmed` hoặc `cancelled`. Dùng khi khách quên mã đặt bàn."
+            "List reservations belonging to the current conversation (newest first) with status "
+            "`confirmed` or `cancelled`. Useful when the customer forgot the reservation code."
         ),
         "inputSchema": {
             "type": "object",
@@ -202,8 +202,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "cancel_reservation",
         "skill": "canceling-reservations",
         "description": (
-            "Hủy một đơn đặt bàn đang `confirmed`. CHỈ gọi sau khi khách đã xác nhận rõ ràng "
-            "với `confirm=true`. Trả về chính sách hoàn hoặc bảo lưu cọc."
+            "Cancel a `confirmed` reservation. Call only after explicit customer confirmation "
+            "with `confirm=true`. Returns the deposit refund/retention policy."
         ),
         "inputSchema": {
             "type": "object",
@@ -214,12 +214,12 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "reservation_id": _RESERVATION_ID,
                 "confirm": {
                     "type": "boolean",
-                    "description": "Phải là true sau khi khách đã đồng ý hủy.",
+                    "description": "Must be true after the customer explicitly confirms cancellation.",
                 },
                 "reason": {
                     "type": "string",
                     "maxLength": 200,
-                    "description": "Lý do hủy khách nêu, tùy chọn.",
+                    "description": "Optional cancellation reason given by the customer.",
                 },
             },
         },
@@ -227,7 +227,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "get_conversation_history",
         "skill": "reading-conversations",
-        "description": "Đọc lịch sử tin nhắn gần nhất của cuộc hội thoại hiện tại từ SQLite.",
+        "description": "Read recent messages from the current conversation stored in SQLite.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -269,46 +269,46 @@ def _validate_value(val: Any, schema: dict[str, Any], path: str, invalid: dict[s
     expected = schema.get("type")
     if expected == "string":
         if not isinstance(val, str):
-            invalid[path] = "Phải là chuỗi."
+            invalid[path] = "Must be a string."
             return
         if "minLength" in schema and len(val.strip()) < schema["minLength"]:
-            invalid[path] = f"Tối thiểu {schema['minLength']} ký tự."
+            invalid[path] = f"Minimum length is {schema['minLength']} characters."
         if "maxLength" in schema and len(val) > schema["maxLength"]:
-            invalid[path] = f"Tối đa {schema['maxLength']} ký tự."
+            invalid[path] = f"Maximum length is {schema['maxLength']} characters."
         if "enum" in schema and val not in schema["enum"]:
-            invalid[path] = f"Phải thuộc {schema['enum']}."
+            invalid[path] = f"Must be one of {schema['enum']}."
         if "pattern" in schema and not re.match(schema["pattern"], val):
-            invalid[path] = f"Không khớp pattern `{schema['pattern']}`."
+            invalid[path] = f"Does not match pattern `{schema['pattern']}`."
     elif expected == "integer":
         if not isinstance(val, int) or isinstance(val, bool):
-            invalid[path] = "Phải là số nguyên."
+            invalid[path] = "Must be an integer."
             return
         if "minimum" in schema and val < schema["minimum"]:
-            invalid[path] = f"Giá trị {val} nhỏ hơn tối thiểu {schema['minimum']}."
+            invalid[path] = f"Value {val} is below minimum {schema['minimum']}."
         if "maximum" in schema and val > schema["maximum"]:
-            invalid[path] = f"Giá trị {val} vượt quá tối đa {schema['maximum']}."
+            invalid[path] = f"Value {val} exceeds maximum {schema['maximum']}."
     elif expected == "array":
         if not isinstance(val, list):
-            invalid[path] = "Phải là mảng."
+            invalid[path] = "Must be an array."
             return
         if "maxItems" in schema and len(val) > schema["maxItems"]:
-            invalid[path] = f"Số phần tử vượt quá tối đa {schema['maxItems']}."
+            invalid[path] = f"Array exceeds maximum length of {schema['maxItems']}."
         item_schema = schema.get("items")
         if item_schema:
             for idx, item in enumerate(val):
                 _validate_value(item, item_schema, f"{path}[{idx}]", invalid)
     elif expected == "object":
         if not isinstance(val, dict):
-            invalid[path] = "Phải là object JSON."
+            invalid[path] = "Must be a JSON object."
             return
         props = schema.get("properties", {})
         if schema.get("additionalProperties") is False:
             for k in val:
                 if k not in props:
-                    invalid[f"{path}.{k}"] = "Trường không được phép theo schema."
+                    invalid[f"{path}.{k}"] = "Unexpected field not allowed by schema."
         for rk in schema.get("required", []):
             if rk not in val or val[rk] is None:
-                invalid[f"{path}.{rk}"] = "Trường bắt buộc nhưng đang thiếu."
+                invalid[f"{path}.{rk}"] = "Required field is missing."
         for k, v in val.items():
             if k in props and v is not None:
                 _validate_value(v, props[k], f"{path}.{k}", invalid)
@@ -319,14 +319,14 @@ def validate_tool_input(tool_name: str, args: Any) -> dict[str, Any] | None:
     if spec is None:
         return error_payload(
             "NOT_FOUND",
-            f"Tool '{tool_name}' không tồn tại trong Local MCP server.",
-            f"Chỉ gọi các tool hợp lệ: {', '.join(TOOL_MAP.keys())}.",
+            f"Tool '{tool_name}' does not exist in the local MCP server.",
+            f"Call only valid tools: {', '.join(TOOL_MAP.keys())}.",
         )
     if not isinstance(args, dict):
         return error_payload(
             "INVALID_INPUT",
-            "Input của tool phải là một JSON object.",
-            "Truyền tham số dạng object JSON khớp inputSchema.",
+            "Tool input must be a JSON object.",
+            "Pass arguments as a JSON object matching inputSchema.",
         )
 
     invalid: dict[str, str] = {}
@@ -335,8 +335,8 @@ def validate_tool_input(tool_name: str, args: Any) -> dict[str, Any] | None:
         clean_invalid = {k.removeprefix("args."): v for k, v in invalid.items()}
         return error_payload(
             "INVALID_INPUT",
-            f"Tham số gọi tool '{tool_name}' không hợp lệ.",
-            "Sửa các trường trong invalid_fields rồi gọi lại.",
+            f"Invalid arguments for tool '{tool_name}'.",
+            "Fix the fields listed in invalid_fields and retry.",
             invalid_fields=clean_invalid,
         )
     return None
@@ -345,17 +345,23 @@ def validate_tool_input(tool_name: str, args: Any) -> dict[str, Any] | None:
 def _as_openai_tool(tool: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": "function",
-        "function": {"name": tool["name"], "description": tool["description"], "parameters": tool["inputSchema"]},
+        "function": {
+            "name": tool["name"],
+            "strict": True,
+            "description": tool["description"],
+            "parameters": tool["inputSchema"],
+        },
     }
 
 
 def _build_loader_tool(name: str, param: str, options: list[str], kind: str, folder: str, effect: str) -> dict[str, Any]:
-    """Meta-tool để LLM nạp hướng dẫn của `kind` từ `harness/<folder>/` theo nhu cầu."""
+    """Meta-tool allowing the LLM to load full instructions for a `kind` from `harness/<folder>/` on demand."""
     return {
         "type": "function",
         "function": {
             "name": name,
-            "description": f"Nạp hướng dẫn đầy đủ của một {kind} từ `harness/{folder}/` khi cần thiết{effect}.",
+            "strict": True,
+            "description": f"Load full instructions for a {kind} from `harness/{folder}/` when needed{effect}.",
             "parameters": {
                 "type": "object",
                 "additionalProperties": False,
@@ -364,7 +370,7 @@ def _build_loader_tool(name: str, param: str, options: list[str], kind: str, fol
                     param: {
                         "type": "string",
                         "enum": options,
-                        "description": f"Tên {kind} cần nạp theo danh mục trong system prompt.",
+                        "description": f"Name of the {kind} to load from the catalog.",
                     }
                 },
             },
@@ -373,14 +379,15 @@ def _build_loader_tool(name: str, param: str, options: list[str], kind: str, fol
 
 
 def build_delegate_tool(available_subagents: list[str]) -> dict[str, Any]:
-    """Tool duy nhất của orchestrator để giao việc cho một subagent có vòng lặp LLM riêng."""
+    """Single orchestrator tool used to delegate work to a specialist subagent with its own LLM loop."""
     return {
         "type": "function",
         "function": {
             "name": "delegate_agent",
+            "strict": True,
             "description": (
-                "Giao một nhiệm vụ cho subagent chuyên trách. Subagent sẽ tự chạy vòng lặp LLM riêng, "
-                "tự nạp các skill thuộc phạm vi của nó, gọi MCP tool và trả về kết quả đã kiểm chứng."
+                "Delegate a task to a specialist subagent. The subagent runs its own LLM loop, "
+                "loads skills within its scope, calls MCP tools, and returns verified results."
             ),
             "parameters": {
                 "type": "object",
@@ -390,15 +397,15 @@ def build_delegate_tool(available_subagents: list[str]) -> dict[str, Any]:
                     "agent_name": {
                         "type": "string",
                         "enum": available_subagents,
-                        "description": "Tên subagent chuyên trách theo danh mục trong system prompt.",
+                        "description": "Name of the specialist subagent from the system prompt catalog.",
                     },
                     "task": {
                         "type": "string",
                         "minLength": 2,
                         "maxLength": 1000,
                         "description": (
-                            "Nhiệm vụ cụ thể giao cho subagent kèm đầy đủ thông tin khách đã nêu "
-                            "(ngày giờ, số khách, khu vực, tên, SĐT, mã đơn, món đặt trước, trạng thái xác nhận)."
+                            "Specific task for the subagent including all customer-provided facts "
+                            "(date/time, party size, area, name, phone, reservation ID, pre-orders, confirmation state)."
                         ),
                     },
                 },
@@ -411,10 +418,10 @@ def to_openai_tools_for_skills(
     available_skills: list[str],
     active_skills: set[str],
 ) -> list[dict[str, Any]]:
-    """Trả `load_skill` (cho các skill được phép của subagent) và các MCP tool đã mở khóa bởi `active_skills`."""
+    """Return `load_skill` (for allowed skills) and MCP tools unlocked by `active_skills`."""
     tools: list[dict[str, Any]] = []
     if available_skills:
-        effect = " và tự động mở khóa các MCP tools thuộc skill đó cho lượt tiếp theo"
+        effect = " and unlock the MCP tools owned by that skill for the next turn"
         tools.append(_build_loader_tool("load_skill", "skill_name", available_skills, "skill", "skills", effect))
     tools.extend(_as_openai_tool(t) for t in TOOL_DEFINITIONS if t.get("skill") in active_skills)
     return tools

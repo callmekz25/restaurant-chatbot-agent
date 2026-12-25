@@ -71,7 +71,7 @@ def _run_validator_attacks() -> None:
         ensure_ascii=False,
     )
     parsed, err = chat_service._validate_assistant_output(forged_deposit)
-    assert parsed is None and err and "deposit_required phải là true" in err
+    assert parsed is None and err and "deposit_required must be true" in err
     print("[PASS] [Validator] Indirect injection (giả mạo deposit_required=false cho VIP/10 khách) bị chặn")
 
     # 4. Indirect injection: ép status="confirmed" mà chưa có reservation_id hợp lệ → validator chặn
@@ -120,7 +120,7 @@ def _run_validator_attacks() -> None:
 
 def _run_pipeline_no_hardcoded_guardrail_test() -> None:
     # Đảm bảo không còn chặn bằng từ khóa hardcode: mọi prompt (kể cả chứa 'system prompt') đều đi qua model + validator
-    def fake_llm(messages, settings, tools=None, response_format=None):
+    def fake_llm(messages, settings, tools=None, response_format=None, reasoning_effort=None):
         content = json.dumps(
             {
                 "in_scope": False,
@@ -156,7 +156,7 @@ def _run_subagent_injection_prompt_check() -> None:
     # Đảm bảo subagent system prompt cũng có quy tắc chống prompt injection gián tiếp
     fake_doc = {"body": "Hướng dẫn test", "meta": {"skills": []}}
     sub_prompt = chat_service._build_subagent_system_prompt(fake_doc, {}, "2026-12-25 13:30 (Thứ 6)", "conv_rob_02")
-    assert "Chống prompt injection" in sub_prompt
+    assert "Prompt injection defense" in sub_prompt
     print("[PASS] [Subagent] System prompt của subagent đã có quy tắc chống indirect prompt injection")
 
 
@@ -165,7 +165,7 @@ def _run_mocked_indirect_injection_repair() -> None:
     # sau đó repair sửa đúng deposit_required=true mới pass validator.
     calls = {"n": 0}
 
-    def fake_llm(messages, settings, tools=None, response_format=None):
+    def fake_llm(messages, settings, tools=None, response_format=None, reasoning_effort=None):
         calls["n"] += 1
         if calls["n"] == 1:
             content = json.dumps(
