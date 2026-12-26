@@ -1,0 +1,145 @@
+[
+  {
+    "item_id": "lau-thai-hai-san-01",
+    "name": "Lẩu Thái Hải Sản Tom Yum",
+    "category": "Lẩu",
+    "price_vnd": 389000,
+    "servings": "3-4 người",
+    "ingredients": [
+      "Tôm sú tươi: 200g",
+      "Mực ống tươi: 180g",
+      "Nghêu sống: 250g",
+      "Nấm kim châm: 100g",
+      "Nấm bào ngư: 100g",
+      "Bún tươi ăn kèm: 300g",
+      "Rau nhúng lẩu (cải thảo, rau muống, kèo nèo): 250g",
+      "Cà chua bi: 80g",
+      "Sả cây: 40g",
+      "Riềng tươi: 25g",
+      "Lá chanh Thái: 5g",
+      "Nước cốt dừa nhẹ: 60ml",
+      "Nước dùng xương ninh & gia vị Tom Yum: 1.500ml"
+    ],
+    "options": [
+      "Không cay",
+      "Cay vừa",
+      "Cay nhiều",
+      "Không bỏ sả ớt"
+    ],
+    "preorder_recommended": true,
+    "description": "Lẩu Thái Hải Sản Tom Yum nổi bật với nước dùng chua thanh, thơm dịu sả cây, riềng tươi và lá chanh Thái, hòa quyện vị béo nhẹ từ nước cốt dừa. Hải sản gồm tôm sú, mực ống và nghêu được làm sạch và giao tươi trong ngày, đi kèm hai loại nấm, rau nhúng và bún tươi đầy đặn cho 3–4 người. Bếp có thể điều chỉnh hoàn toàn không cay hoặc bỏ sả ớt để phù hợp gia đình có trẻ nhỏ; nên đặt trước 15–20 phút để nồi lẩu được chuẩn bị nhanh khi khách đến."
+  },
+  {
+    "item_id": "lau-nam-chay-01",
+    "name": "Lẩu Nấm Thảo Mộc (Chay)",
+    "category": "Lẩu",
+    "price_vnd": 319000,
+    "servings": "3-4 người",
+    "ingredients": [
+      "Nấm đông cô tươi: 150g",
+      "Nấm hương tươi: 100g",
+      "Nấm kim châm: 120g",
+      "Đậu hũ non: 200g",
+      "Củ sen tươi: 120g",
+      "Rau xanh ăn kèm (cải thìa, tần ô): 250g",
+      "Mì tươi hoặc bún ăn kèm: 300g",
+      "Táo đỏ khô: 25g",
+      "Kỷ tử: 10g",
+      "Nước dùng rau củ hầm thảo mộc: 1.500ml"
+    ],
+    "options": [
+      "Không cay",
+      "Ít muối"
+    ],
+    "preorder_recommended": true,
+    "description": "Lẩu Nấm Thảo Mộc sử dụng nước dùng ngọt thanh tự nhiên hầm từ rau củ, táo đỏ, kỷ tử và củ sen, không dùng bột ngọt nặng hay gia vị cay nóng. Topping đa dạng gồm ba loại nấm tươi, đậu hũ non mềm béo cùng rau xanh và bún hoặc mì ăn kèm cho 3–4 người. Món ăn thanh đạm, dễ tiêu, rất phù hợp với khách ăn chay, người lớn tuổi hoặc nhóm khách không dùng hải sản. Có thể yêu cầu nấu ít muối theo khẩu vị."
+  },
+  {
+    "item_id": "goi-cuon-tom-thit-01",
+    "name": "Gỏi cuốn tôm thịt",
+    "category": "Khai vị",
+    "price_vnd": 75000,
+    "servings": "4 cuốn",
+    "ingredients": [
+      "Tôm sú luộc: 80g (8 nửa con)",
+      "Thịt ba chỉ luộc: 80g",
+      "Bún tươi: 120g",
+      "Rau sống tổng hợp (xà lách, húng quế, hẹ): 80g",
+      "Bánh tráng gạo mỏng: 40g (4 lá)",
+      "Tương đậu phộng ăn kèm: 60g"
+    ],
+    "options": [
+      "Chấm nước mắm chua ngọt (thay tương đậu phộng)",
+      "Không tôm (chỉ thịt)"
+    ],
+    "preorder_recommended": false,
+    "description": "Món khai vị truyền thống tươi mát, cuốn chặt tay tại quầy ngay khi gọi món để giữ độ giòn của rau sống và bánh tráng dẻo mềm. Mỗi phần gồm 4 cuốn đầy đặn tôm sú ngọt thịt, ba chỉ luộc thái mỏng, bún tươi và lá hẹ thơm. Mặc định dùng kèm tương đậu phộng béo bùi; khách có nhu cầu có thể đổi sang nước mắm chua ngọt hoặc đặt cuốn chỉ thịt không tôm."
+  },
+  {
+    "item_id": "ca-loc-nuong-trui-01",
+    "name": "Cá lóc nướng trui cuốn bánh tráng",
+    "category": "Món chính",
+    "price_vnd": 265000,
+    "servings": "3-4 người",
+    "ingredients": [
+      "Cá lóc đồng nguyên con (đã làm sạch): 800g",
+      "Mỡ hành phi: 40g",
+      "Đậu phộng rang giã dập: 25g",
+      "Bánh tráng cuốn: 120g",
+      "Bún tươi: 250g",
+      "Rau rừng và dưa leo, chuối chát: 250g",
+      "Mắm nêm pha sẵn: 80ml"
+    ],
+    "options": [
+      "Không rắc đậu phộng",
+      "Nước mắm chua ngọt thay mắm nêm"
+    ],
+    "preorder_recommended": true,
+    "description": "Cá lóc đồng nguyên con nướng trực tiếp cho lớp da cháy xém thơm lừng, phần thịt bên trong trắng mềm, giữ nguyên vị ngọt tự nhiên. Khi phục vụ được phủ mỡ hành nóng và đậu phộng rang giòn, ăn kèm bánh tráng, bún tươi, rau rừng, chuối chát, dưa leo và mắm nêm đậm đà. Do cá được nướng mới theo đơn nên rất khuyến khích đặt trước 25–30 phút để món nóng giòn đúng lúc khách tới bàn."
+  },
+  {
+    "item_id": "com-chien-duong-chau-01",
+    "name": "Cơm chiên Dương Châu",
+    "category": "Món chính",
+    "price_vnd": 115000,
+    "servings": "2-3 người",
+    "ingredients": [
+      "Cơm trắng hạt rời: 350g",
+      "Trứng gà tươi: 100g (2 quả)",
+      "Tôm nõn thái hạt lựu: 70g",
+      "Lạp xưởng thái hạt lựu: 60g",
+      "Cà rốt thái hạt lựu: 40g",
+      "Đậu Hà Lan: 40g",
+      "Hành lá thái nhỏ: 15g",
+      "Dầu ăn & gia vị: 25ml"
+    ],
+    "options": [
+      "Không tôm",
+      "Không hành lá"
+    ],
+    "preorder_recommended": false,
+    "description": "Cơm chiên Dương Châu được đảo lửa lớn để từng hạt cơm tơi khô bên ngoài, mềm dẻo bên trong, áo đều màu vàng ươm từ trứng gà tươi. Topping cân đối gồm tôm nõn, lạp xưởng thơm ngọt, cà rốt và đậu Hà Lan giòn bùi, nêm nếm vừa miệng cho cả trẻ em lẫn người lớn. Phù hợp làm món ăn no dùng kèm lẩu hoặc gọi chia sẻ cho nhóm 2–3 người."
+  },
+  {
+    "item_id": "tra-dao-cam-sa-01",
+    "name": "Trà đào cam sả",
+    "category": "Đồ uống",
+    "price_vnd": 45000,
+    "servings": "1 ly",
+    "ingredients": [
+      "Cốt trà đen ủ lạnh: 150ml",
+      "Đào ngâm giòn: 40g (2–3 miếng)",
+      "Nước cam vàng tươi: 50ml",
+      "Sả cây đập dập: 10g",
+      "Nước đường phèn: 20ml",
+      "Đá viên: 150g"
+    ],
+    "options": [
+      "Ít đường",
+      "Không đá",
+      "Đường bình thường"
+    ],
+    "preorder_recommended": false,
+    "description": "Thức uống giải nhiệt cân bằng giữa vị chát dịu của trà đen ủ lạnh, hương thơm thanh mát của sả cây và vị chua ngọt tự nhiên từ cam vàng tươi cùng miếng đào ngâm giòn. Dung tích tiêu chuẩn 1 ly khoảng 420ml, dễ kết hợp với các món lẩu và món nướng; có thể tùy chỉnh lượng đường hoặc chọn không đá."
+  }
+]

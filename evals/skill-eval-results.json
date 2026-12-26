@@ -1,0 +1,106 @@
+{
+  "suite": "skill_eval",
+  "timestamp": "2026-12-26T12:36:57.322561+00:00",
+  "skills_passed": 3,
+  "skills_total": 3,
+  "bindings_passed": 8,
+  "bindings_total": 8,
+  "passed": true,
+  "skills": [
+    {
+      "skill": "dietary-menu-advisor",
+      "owner": "vinhnhk1",
+      "version": "\"1.0.0\"",
+      "deprecated_at": "null",
+      "lines": 39,
+      "description_len": 224,
+      "allowed_tools": [
+        "search_menu",
+        "get_conversation_history"
+      ],
+      "has_bounded_loop": true,
+      "has_lifecycle": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "skill": "policy-grounding",
+      "owner": "vinhnhk1",
+      "version": "\"1.0.0\"",
+      "deprecated_at": "null",
+      "lines": 29,
+      "description_len": 242,
+      "allowed_tools": [
+        "search_restaurant_info",
+        "get_conversation_history"
+      ],
+      "has_bounded_loop": true,
+      "has_lifecycle": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "skill": "reservation-guard",
+      "owner": "vinhnhk1",
+      "version": "\"1.1.0\"",
+      "deprecated_at": "null",
+      "lines": 47,
+      "description_len": 293,
+      "allowed_tools": [
+        "check_table_availability",
+        "estimate_booking_cost",
+        "create_reservation",
+        "get_reservation",
+        "list_reservations",
+        "cancel_reservation",
+        "get_conversation_history"
+      ],
+      "has_bounded_loop": true,
+      "has_lifecycle": true,
+      "passed": true,
+      "errors": []
+    }
+  ],
+  "task_bindings": [
+    {
+      "id": "S-01",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "S-02",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "S-03",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "S-04",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "S-05",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "S-06",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "S-07",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "S-08",
+      "passed": true,
+      "errors": []
+    }
+  ]
+}

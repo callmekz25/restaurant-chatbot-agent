@@ -1,0 +1,113 @@
+{
+  "checkpoint": "S06",
+  "generated_at": "2026-12-26T11:56:22.730663+00:00",
+  "skill": "reservation-guard",
+  "bounded_loop_policy": {
+    "INVALID_INPUT": "max 2 retries",
+    "OUTSIDE_HOURS": "0 retries on same time",
+    "NOT_FOUND_OR_INVALID_STATE": "0 blind retries",
+    "TOOL_NOT_ALLOWED": "0 retries, stop immediately and share hotline 0909-123-456"
+  },
+  "validator_loop_example": {
+    "attempt_1_error": {
+      "input": {
+        "date_time": "2026-12-27 23:30",
+        "party_size": 50,
+        "area": "vip",
+        "customer_name": "",
+        "phone_number": "123",
+        "confirmed": false
+      },
+      "output": {
+        "valid": false,
+        "deposit_required": true,
+        "errors": [
+          "OUTSIDE_HOURS: giờ đặt phải nằm trong khung 10:00–22:30.",
+          "INVALID_PARTY_SIZE: party_size phải là số nguyên từ 1 đến 30.",
+          "MISSING_CUSTOMER_NAME: thiếu tên khách hàng.",
+          "INVALID_PHONE: số điện thoại không hợp lệ.",
+          "CONFIRM_REQUIRED: không được tạo đơn khi khách chưa xác nhận."
+        ]
+      }
+    },
+    "attempt_2_fixed": {
+      "input": {
+        "date_time": "2026-12-27 18:30",
+        "party_size": 10,
+        "area": "vip",
+        "customer_name": "Minh",
+        "phone_number": "0909123456",
+        "confirmed": true
+      },
+      "output": {
+        "valid": true,
+        "deposit_required": true,
+        "errors": []
+      }
+    }
+  },
+  "mcp_tool_loop_example": {
+    "attempt_1_outside_hours": {
+      "tool": "check_table_availability",
+      "args": {
+        "date_time": "2026-12-27 23:30",
+        "party_size": 25,
+        "area": "vip"
+      },
+      "output": {
+        "is_error": true,
+        "error_code": "OUTSIDE_HOURS",
+        "message": "Requested time '2026-12-27 23:30' is outside opening hours (10:00–22:30; last order 21:45).",
+        "invalid_fields": {},
+        "recovery_hint": "Ask the customer to pick a time within 10:00–22:30 (prefer before 21:45).",
+        "retryable": true
+      }
+    },
+    "attempt_2_valid_fallback_area_any": {
+      "tool": "check_table_availability",
+      "args": {
+        "date_time": "2026-12-27 19:00",
+        "party_size": 25,
+        "area": "any"
+      },
+      "output": {
+        "is_error": false,
+        "date_time": "2026-12-27 19:00",
+        "party_size": 25,
+        "requested_area": "any",
+        "available": true,
+        "options": [
+          {
+            "area": "garden",
+            "display_name": "Sân vườn",
+            "tables_available": 10,
+            "capacity": 10,
+            "max_guests": 30
+          }
+        ],
+        "deposit_required": true
+      }
+    },
+    "attempt_3_cost_calculation": {
+      "tool": "estimate_booking_cost",
+      "args": {
+        "party_size": 10,
+        "area": "vip",
+        "preorders": [
+          {
+            "item_name": "Lẩu Thái Hải Sản Tom Yum",
+            "quantity": 5
+          }
+        ]
+      },
+      "output": {
+        "is_error": false,
+        "food_subtotal_vnd": 1945000,
+        "vip_surcharge_vnd": 300000,
+        "estimated_total_vnd": 2245000,
+        "deposit_required": true,
+        "deposit_amount_vnd": 673500
+      }
+    }
+  }
+}

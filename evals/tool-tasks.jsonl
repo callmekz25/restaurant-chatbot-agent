@@ -1,0 +1,10 @@
+{"id": "T-01", "kind": "mcp", "tool": "check_table_availability", "args": {"date_time": "2026-12-30 19:00", "party_size": 4, "area": "quiet"}, "expect_error": false, "expect_fields": {"available": true, "deposit_required": false}}
+{"id": "T-02", "kind": "mcp", "tool": "check_table_availability", "args": {"date_time": "2026-12-30 23:30", "party_size": 4, "area": "vip"}, "expect_error": true, "expect_error_code": "OUTSIDE_HOURS"}
+{"id": "T-03", "kind": "mcp", "tool": "check_table_availability", "args": {"date_time": "2026-12-30 09:00", "party_size": 2, "area": "garden"}, "expect_error": true, "expect_error_code": "OUTSIDE_HOURS"}
+{"id": "T-04", "kind": "mcp", "tool": "check_table_availability", "args": {"date_time": "2026-12-30 19:00", "party_size": 50, "area": "vip"}, "expect_error": true, "expect_error_code": "INVALID_INPUT"}
+{"id": "T-05", "kind": "mcp", "tool": "check_table_availability", "args": {"date_time": "2026-12-30 19:00", "party_size": 10, "area": "vip"}, "expect_error": false, "expect_fields": {"available": true, "deposit_required": true}}
+{"id": "T-06", "kind": "gate", "role": "orchestrator", "tool": "create_reservation", "args": {}, "expect_error": true, "expect_error_code": "TOOL_NOT_ALLOWED"}
+{"id": "T-07", "kind": "gate", "role": "orchestrator", "tool": "delegate_agent", "args": {"agent_name": "unknown-agent", "task": "test"}, "expect_error": true, "expect_error_code": "NOT_FOUND"}
+{"id": "T-08", "kind": "gate", "role": "subagent", "loaded_skills": [], "unlocked_tools": [], "tool": "search_menu", "args": {"query": "lẩu"}, "expect_error": true, "expect_error_code": "SKILL_NOT_LOADED"}
+{"id": "T-09", "kind": "gate", "role": "subagent", "loaded_skills": ["reservation-guard"], "unlocked_tools": ["check_table_availability"], "tool": "create_reservation", "args": {}, "expect_error": true, "expect_error_code": "TOOL_NOT_ALLOWED"}
+{"id": "T-10", "kind": "mcp", "tool": "get_reservation", "args": {"conversation_id": "conv_other_session", "reservation_id": "RES-ABCDEF"}, "expect_error": true, "expect_error_code": "NOT_FOUND"}

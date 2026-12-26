@@ -1,0 +1,7 @@
+Tóm tắt xác nhận hủy đơn:
+- Mã đơn: {reservation_id}
+- Thời gian: {date_time}
+- Số khách: {party_size} người — Khu vực: {area}
+- Món đặt trước: {preorders_summary}
+- Lưu ý hoàn cọc: {refund_note}
+Anh/chị xác nhận giúp em để em hủy đơn này nhé ạ.

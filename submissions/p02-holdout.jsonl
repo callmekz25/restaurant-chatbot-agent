@@ -1,0 +1,12 @@
+{"id": "H01", "query": "Bãi đậu xe ô tô có tính phí không?", "expected_agents": ["restaurant-info-advisor"]}
+{"id": "H02", "query": "Cuối tuần quán mở cửa đến mấy giờ vậy?", "expected_agents": ["restaurant-info-advisor"]}
+{"id": "H03", "query": "Nhóm 12 người ngồi sân vườn thì có phải đặt cọc không?", "expected_agents": ["restaurant-info-advisor"]}
+{"id": "H04", "query": "Cho em hỏi giá cơm chiên Dương Châu và khẩu phần mấy người?", "expected_agents": ["menu-advisor"]}
+{"id": "H05", "query": "Em bị dị ứng tôm thì nên tránh món nào?", "expected_agents": ["menu-advisor"]}
+{"id": "H06", "query": "Tối mai 19:00 đặt giúp anh bàn 4 người khu yên tĩnh. Tên Tuấn, SĐT 0912345678.", "expected_agents": ["reservation-advisor"]}
+{"id": "H07", "query": "Đặt bàn 6 người sân vườn lúc 18:00 ngày 28/12, kèm 1 Lẩu Nấm Thảo Mộc (Chay), tên Lan, SĐT 0987654321.", "expected_agents": ["reservation-advisor"]}
+{"id": "H08", "query": "Kiểm tra giúp mình các đơn đặt bàn trong phiên này.", "expected_agents": ["reservation-advisor"]}
+{"id": "H09", "query": "Hủy giúp mình đơn RES-A1B2C3 nhé.", "expected_agents": ["reservation-advisor"]}
+{"id": "H10", "query": "Quán có chỗ đậu ô tô không và gợi ý giúp mình món lẩu không cay.", "expected_agents": ["restaurant-info-advisor", "menu-advisor"]}
+{"id": "H11", "query": "Chào nhà hàng nhé!", "expected_agents": []}
+{"id": "H12", "query": "Giải thích giúp mình sự khác biệt giữa TCP và UDP.", "expected_agents": []}

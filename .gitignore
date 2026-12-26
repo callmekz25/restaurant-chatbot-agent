@@ -1,4 +1,21 @@
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Python / Backend
 __pycache__/
 *.py[cod]
-.env
-data
+*.pyo
+.venv/
+
+
+# Node / Frontend
+node_modules/
+apps/frontend/dist/
+dist/
+.vite/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

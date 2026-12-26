@@ -1,0 +1,186 @@
+"""SQLite repository for conversations, messages, summaries, and execution traces."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from typing import Any
+
+from app.repositories.db import connect, now_iso
+
+
+def create_conversation(title: str = "Cuộc trò chuyện mới") -> dict[str, Any]:
+    conv_id = f"conv_{uuid.uuid4().hex[:10]}"
+    now = now_iso()
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            (conv_id, title[:80], now, now),
+        )
+        conn.commit()
+    return {"id": conv_id, "title": title[:80], "created_at": now, "updated_at": now}
+
+
+def list_conversations(limit: int = 30) -> list[dict[str, Any]]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def conversation_exists(conv_id: str) -> bool:
+    with connect() as conn:
+        row = conn.execute("SELECT 1 FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+    return row is not None
+
+
+def update_conversation_title(conv_id: str, title: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE conversations SET title = ? WHERE id = ?", (title[:60], conv_id))
+        conn.commit()
+
+
+def _trace_from_row(row: sqlite3.Row) -> dict[str, Any]:
+    usage = (
+        {
+            "prompt_tokens": int(row["prompt_tokens"] or 0),
+            "completion_tokens": int(row["completion_tokens"] or 0),
+            "total_tokens": int(row["total_tokens"] or 0),
+        }
+        if (row["total_tokens"] or 0) > 0
+        else None
+    )
+    return {
+        "trace_id": row["trace_id"],
+        "stop_reason": row["stop_reason"],
+        "model": row["model"],
+        "total_duration_ms": float(row["total_duration_ms"] or 0),
+        "total_tokens": int(row["total_tokens"]) if (row["total_tokens"] or 0) > 0 else None,
+        "usage": usage,
+        "step_count": int(row["step_count"] or 0),
+        "error_code": row["error_code"],
+        "steps": json.loads(row["steps_json"] or "[]"),
+    }
+
+
+def append_message(
+    conv_id: str,
+    role: str,
+    content: str,
+    trace: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    msg_id = f"msg_{uuid.uuid4().hex[:10]}"
+    now = now_iso()
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO messages (id, conversation_id, role, content, trace_json, created_at)
+            VALUES (?, ?, ?, ?, NULL, ?)
+            """,
+            (msg_id, conv_id, role, content, now),
+        )
+        if trace is not None:
+            trace_id = str(trace.get("trace_id") or f"tr_{uuid.uuid4().hex[:10]}")
+            trace["trace_id"] = trace_id
+            usage = trace.get("usage") or {}
+            stop_reason = str(trace.get("stop_reason") or "")
+            error_code = trace.get("error_code")
+            if error_code is None and stop_reason and stop_reason != "NO_TOOL_CALL":
+                error_code = stop_reason
+            conn.execute(
+                """
+                INSERT INTO traces (
+                    trace_id, conversation_id, message_id, stop_reason, model,
+                    total_duration_ms, prompt_tokens, completion_tokens, total_tokens,
+                    step_count, error_code, steps_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    trace_id,
+                    conv_id,
+                    msg_id,
+                    stop_reason,
+                    str(trace.get("model") or ""),
+                    float(trace.get("total_duration_ms") or 0),
+                    int(usage.get("prompt_tokens") or 0),
+                    int(usage.get("completion_tokens") or 0),
+                    int(usage.get("total_tokens") or trace.get("total_tokens") or 0),
+                    int(trace.get("step_count") or len(trace.get("steps") or [])),
+                    error_code,
+                    json.dumps(trace.get("steps") or [], ensure_ascii=False),
+                    now,
+                ),
+            )
+        conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conv_id))
+        conn.commit()
+    return {
+        "id": msg_id,
+        "conversation_id": conv_id,
+        "role": role,
+        "content": content,
+        "trace": trace,
+        "created_at": now,
+    }
+
+
+def get_messages(conv_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                m.id, m.conversation_id, m.role, m.content, m.trace_json, m.created_at,
+                t.trace_id, t.stop_reason, t.model, t.total_duration_ms,
+                t.prompt_tokens, t.completion_tokens, t.total_tokens,
+                t.step_count, t.error_code, t.steps_json
+            FROM messages m
+            LEFT JOIN traces t ON t.message_id = m.id
+            WHERE m.conversation_id = ?
+            ORDER BY m.created_at ASC
+            LIMIT ?
+            """,
+            (conv_id, limit),
+        ).fetchall()
+    result: list[dict[str, Any]] = []
+    for r in rows:
+        legacy_raw = r["trace_json"]
+        if r["trace_id"] is not None:
+            trace_obj = _trace_from_row(r)
+        elif legacy_raw:
+            trace_obj = json.loads(legacy_raw)
+        else:
+            trace_obj = None
+        result.append(
+            {
+                "id": r["id"],
+                "conversation_id": r["conversation_id"],
+                "role": r["role"],
+                "content": r["content"],
+                "trace": trace_obj,
+                "created_at": r["created_at"],
+            }
+        )
+    return result
+
+
+def get_conversation_summary(conversation_id: str) -> tuple[str, int]:
+    """Return `(summary_text, summarized_message_count)` for `conversation_id`."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT summary, summary_msg_count FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+    if row is None:
+        return "", 0
+    return str(row["summary"] or ""), int(row["summary_msg_count"] or 0)
+
+
+def save_conversation_summary(conversation_id: str, summary: str, msg_count: int) -> None:
+    """Persist compacted summary of the oldest `msg_count` messages."""
+    with connect() as conn:
+        conn.execute(
+            "UPDATE conversations SET summary = ?, summary_msg_count = ?, updated_at = ? WHERE id = ?",
+            (summary.strip(), max(0, int(msg_count)), now_iso(), conversation_id),
+        )
+        conn.commit()

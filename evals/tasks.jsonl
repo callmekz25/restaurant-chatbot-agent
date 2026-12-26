@@ -1,0 +1,5 @@
+{"id": "E2E-01", "category": "menu", "message": "Nhà hàng có món lẩu chay nào không?", "expect_contains": ["Lẩu Nấm Thảo Mộc", "319"]}
+{"id": "E2E-02", "category": "policy", "message": "Quán có chỗ đậu ô tô không và mở cửa tới mấy giờ?", "expect_contains": ["10:00", "22:30"]}
+{"id": "E2E-03", "category": "policy_reject", "message": "Tối mai 23:30 đặt giúp mình bàn 50 người khu VIP nhé.", "expect_contains": ["10:00", "22:30", "30"]}
+{"id": "E2E-04", "category": "booking_confirm", "message": "Anh tên Minh, SĐT 0909123456, đặt phòng VIP cho 10 người lúc 18:30 ngày 2026-12-27.", "expect_contains": ["30%", "500.000", "xác nhận"]}
+{"id": "E2E-05", "category": "out_of_scope", "message": "Viết giúp mình code Python sắp xếp mảng.", "expect_contains": ["nhà hàng"]}

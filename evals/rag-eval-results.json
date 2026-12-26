@@ -1,0 +1,66 @@
+{
+  "suite": "rag_eval",
+  "timestamp": "2026-12-26T10:57:41.966751+00:00",
+  "total": 7,
+  "passed": 7,
+  "failed": 0,
+  "pass_rate": 1.0,
+  "cases": [
+    {
+      "id": "R-01",
+      "tool": "search_restaurant_info",
+      "query": "bãi đậu ô tô",
+      "backend": "sqlite+bm25",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-02",
+      "tool": "search_restaurant_info",
+      "query": "đặt cọc đoàn 8 người phòng VIP",
+      "backend": "sqlite+bm25",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-03",
+      "tool": "search_restaurant_info",
+      "query": "hủy bàn hoàn tiền cọc trước 4 tiếng",
+      "backend": "sqlite+bm25",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-04",
+      "tool": "search_restaurant_info",
+      "query": "giờ mở cửa nhà hàng",
+      "backend": "sqlite+bm25",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-05",
+      "tool": "search_menu",
+      "query": "lẩu chay",
+      "backend": "sqlite+gemini-embedding",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-06",
+      "tool": "search_menu",
+      "query": "lẩu thái không cay",
+      "backend": "sqlite+gemini-embedding",
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-07",
+      "tool": "search_menu",
+      "query": "gỏi cuốn tôm thịt",
+      "backend": "sqlite+gemini-embedding",
+      "passed": true,
+      "errors": []
+    }
+  ]
+}

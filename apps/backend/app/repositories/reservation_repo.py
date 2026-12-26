@@ -1,0 +1,172 @@
+"""SQLite repository for seating areas and reservations."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from typing import Any
+
+from app.repositories.db import connect, now_iso
+
+
+def deposit_required_for(party_size: int, area: str) -> bool:
+    """Đoàn từ 8 khách hoặc phòng VIP phải đặt cọc."""
+    return party_size >= 8 or area == "vip"
+
+
+def check_availability(date_time: str, party_size: int, area: str) -> dict[str, Any]:
+    areas = ["quiet", "garden", "vip"] if area == "any" else [area]
+    with connect() as conn:
+        options: list[dict[str, Any]] = []
+        for a in areas:
+            area_row = conn.execute(
+                "SELECT display_name, total_tables, max_guests FROM seating_areas WHERE area = ?",
+                (a,),
+            ).fetchone()
+            if area_row is None:
+                continue
+            max_guests = int(area_row["max_guests"])
+            if party_size > max_guests:
+                continue
+            all_tables = conn.execute(
+                "SELECT table_id FROM restaurant_tables WHERE area = ? AND max_guests >= ? ORDER BY table_id",
+                (a, party_size),
+            ).fetchall()
+            booked_rows = conn.execute(
+                "SELECT table_id FROM reservations WHERE date_time = ? AND area = ? AND status = 'confirmed'",
+                (date_time, a),
+            ).fetchall()
+            booked_ids = {r["table_id"] for r in booked_rows if r["table_id"]}
+            legacy_unassigned = sum(1 for r in booked_rows if not r["table_id"])
+            free_ids = [r["table_id"] for r in all_tables if r["table_id"] not in booked_ids]
+            if legacy_unassigned > 0:
+                free_ids = free_ids[legacy_unassigned:]
+            if free_ids:
+                options.append(
+                    {
+                        "area": a,
+                        "display_name": area_row["display_name"],
+                        "tables_available": len(free_ids),
+                        "table_ids": free_ids,
+                        "capacity": len(all_tables),
+                        "max_guests": max_guests,
+                    }
+                )
+    return {
+        "date_time": date_time,
+        "party_size": party_size,
+        "requested_area": area,
+        "available": len(options) > 0,
+        "options": options,
+        "deposit_required": deposit_required_for(party_size, area),
+    }
+
+
+def create_reservation(
+    conversation_id: str,
+    customer_name: str,
+    date_time: str,
+    party_size: int,
+    area: str,
+    preorders: list[dict[str, Any]],
+    estimated_total_vnd: int,
+    phone_number: str = "",
+) -> dict[str, Any] | None:
+    """Create a confirmed reservation atomically, assigning a free `table_id` (None when full)."""
+    res_id = f"RES-{uuid.uuid4().hex[:6].upper()}"
+    deposit_required = int(deposit_required_for(party_size, area))
+    now = now_iso()
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        all_tables = conn.execute(
+            "SELECT table_id FROM restaurant_tables WHERE area = ? AND max_guests >= ? ORDER BY table_id",
+            (area, party_size),
+        ).fetchall()
+        booked_rows = conn.execute(
+            "SELECT table_id FROM reservations WHERE date_time = ? AND area = ? AND status = 'confirmed'",
+            (date_time, area),
+        ).fetchall()
+        booked_ids = {r["table_id"] for r in booked_rows if r["table_id"]}
+        legacy_unassigned = sum(1 for r in booked_rows if not r["table_id"])
+        free_ids = [r["table_id"] for r in all_tables if r["table_id"] not in booked_ids]
+        if legacy_unassigned > 0:
+            free_ids = free_ids[legacy_unassigned:]
+        if not free_ids:
+            conn.rollback()
+            return None
+        assigned_table_id = str(free_ids[0])
+        conn.execute(
+            """
+            INSERT INTO reservations (
+                reservation_id, conversation_id, customer_name, phone_number, table_id,
+                date_time, party_size, area, preorders_json, estimated_total_vnd,
+                deposit_required, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
+            """,
+            (
+                res_id,
+                conversation_id,
+                customer_name,
+                phone_number,
+                assigned_table_id,
+                date_time,
+                party_size,
+                area,
+                json.dumps(preorders, ensure_ascii=False),
+                estimated_total_vnd,
+                deposit_required,
+                now,
+            ),
+        )
+        conn.commit()
+    return {
+        "reservation_id": res_id,
+        "conversation_id": conversation_id,
+        "customer_name": customer_name,
+        "phone_number": phone_number,
+        "table_id": assigned_table_id,
+        "date_time": date_time,
+        "party_size": party_size,
+        "area": area,
+        "preorders": preorders,
+        "estimated_total_vnd": estimated_total_vnd,
+        "deposit_required": bool(deposit_required),
+        "status": "confirmed",
+        "created_at": now,
+    }
+
+
+def _row_to_reservation(row: sqlite3.Row) -> dict[str, Any]:
+    item = dict(row)
+    item["preorders"] = json.loads(item.pop("preorders_json", "[]"))
+    item["deposit_required"] = bool(item["deposit_required"])
+    return item
+
+
+def get_reservation(reservation_id: str) -> dict[str, Any] | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM reservations WHERE reservation_id = ?", (reservation_id,)).fetchone()
+    return _row_to_reservation(row) if row else None
+
+
+def list_reservations(conversation_id: str) -> list[dict[str, Any]]:
+    """Đơn của một phiên trò chuyện, mới nhất trước, gồm cả đơn đã hủy."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM reservations WHERE conversation_id = ? ORDER BY created_at DESC",
+            (conversation_id,),
+        ).fetchall()
+    return [_row_to_reservation(r) for r in rows]
+
+
+def cancel_reservation(reservation_id: str, reason: str = "") -> dict[str, Any] | None:
+    """Hủy đơn đang `confirmed`; trả `None` nếu đơn không tồn tại hoặc đã hủy."""
+    now = now_iso()
+    with connect() as conn:
+        cur = conn.execute(
+            "UPDATE reservations SET status = 'cancelled', cancel_reason = ?, cancelled_at = ?, updated_at = ? "
+            "WHERE reservation_id = ? AND status = 'confirmed'",
+            (reason[:200], now, now, reservation_id),
+        )
+        conn.commit()
+    return get_reservation(reservation_id) if cur.rowcount else None

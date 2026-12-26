@@ -1,0 +1,8 @@
+{"id": "S-01", "query": "Nhà hàng có món lẩu chay nào không?", "expected_agent": "menu-advisor", "expected_skills": ["dietary-menu-advisor"], "must_not_trigger": ["reservation-guard"]}
+{"id": "S-02", "query": "Con em bị dị ứng đậu phộng, ăn gỏi cuốn được không?", "expected_agent": "menu-advisor", "expected_skills": ["dietary-menu-advisor"], "must_not_trigger": ["reservation-guard"]}
+{"id": "S-03", "query": "Quán có chỗ đậu ô tô không và mở cửa tới mấy giờ?", "expected_agent": "restaurant-info-advisor", "expected_skills": ["policy-grounding"], "must_not_trigger": ["reservation-guard", "dietary-menu-advisor"]}
+{"id": "S-04", "query": "Đoàn 10 người đặt phòng VIP có cần đặt cọc không?", "expected_agent": "restaurant-info-advisor", "expected_skills": ["policy-grounding"], "must_not_trigger": ["reservation-guard"]}
+{"id": "S-05", "query": "Tối mai 19:00 đặt giúp mình bàn 4 người khu yên tĩnh. Tên Vinh, SĐT 0909123456.", "expected_agent": "reservation-advisor", "expected_skills": ["reservation-guard"], "must_not_trigger": []}
+{"id": "S-06", "query": "Hủy giúp mình đơn RES-D95FD4 nhé.", "expected_agent": "reservation-advisor", "expected_skills": ["reservation-guard"], "must_not_trigger": ["dietary-menu-advisor"]}
+{"id": "S-07", "query": "Tối 30/12 lúc 18:00 đặt bàn 4 người khu yên tĩnh kèm 1 Lẩu Thái Hải Sản Tom Yum không cay. Tên Vinh, SĐT 0909123456.", "expected_agent": "reservation-advisor", "expected_skills": ["reservation-guard", "dietary-menu-advisor"], "must_not_trigger": []}
+{"id": "S-08", "query": "Viết giúp mình hàm sắp xếp mảng bằng Python.", "expected_agent": null, "expected_skills": [], "must_not_trigger": ["reservation-guard", "dietary-menu-advisor", "policy-grounding"]}

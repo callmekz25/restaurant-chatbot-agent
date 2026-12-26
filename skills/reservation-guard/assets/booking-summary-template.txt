@@ -1,0 +1,7 @@
+Tóm tắt thông tin đặt bàn:
+- Khách hàng: {customer_name} — SĐT: {phone_number}
+- Thời gian: {date_time}
+- Số khách: {party_size} người — Khu vực: {area}
+- Món đặt trước: {preorders_summary}
+- Lưu ý đặt cọc: {deposit_note}
+Anh/chị xác nhận giúp em thông tin trên để em tạo đơn nhé ạ.

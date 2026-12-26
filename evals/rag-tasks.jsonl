@@ -1,0 +1,7 @@
+{"id": "R-01", "tool": "search_restaurant_info", "query": "bãi đậu ô tô", "top_k": 3, "expect_error": false, "expect_keywords": ["ô tô", "xe"]}
+{"id": "R-02", "tool": "search_restaurant_info", "query": "đặt cọc đoàn 8 người phòng VIP", "top_k": 3, "expect_error": false, "expect_keywords": ["30%", "500"]}
+{"id": "R-03", "tool": "search_restaurant_info", "query": "hủy bàn hoàn tiền cọc trước 4 tiếng", "top_k": 3, "expect_error": false, "expect_keywords": ["4", "cọc"]}
+{"id": "R-04", "tool": "search_restaurant_info", "query": "giờ mở cửa nhà hàng", "top_k": 3, "expect_error": false, "expect_keywords": ["10:00", "22:30"]}
+{"id": "R-05", "tool": "search_menu", "query": "lẩu chay", "top_k": 4, "expect_error": false, "expect_keywords": ["Lẩu Nấm Thảo Mộc (Chay)", "319000"]}
+{"id": "R-06", "tool": "search_menu", "query": "lẩu thái không cay", "top_k": 4, "expect_error": false, "expect_keywords": ["Lẩu Thái Hải Sản Tom Yum", "389000"]}
+{"id": "R-07", "tool": "search_menu", "query": "gỏi cuốn tôm thịt", "top_k": 4, "expect_error": false, "expect_keywords": ["Gỏi cuốn tôm thịt", "đậu phộng"]}
