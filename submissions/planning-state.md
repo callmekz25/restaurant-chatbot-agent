@@ -18,8 +18,6 @@
 | [plan-paused.json](./plan-paused.json) | Snapshot lúc `status=paused` (`s1: done`, `s2: failed`, `s3: pending`) |
 | [plan-completed.json](./plan-completed.json) | Snapshot lúc `status=completed` (`s1..s3: done`) |
 
-> **Ghi chú trung thực (`AG 06`, `AG 09`):** khi một bước lỗi, hệ thống lưu checkpoint `paused` để resume đúng bước lỗi hoặc đánh dấu `superseded` khi có lượt chat mới — **chưa** tự động sinh plan mới (auto-replan). Khóa chống lặp `idempotency_key` hiện do client/tool truyền theo cặp `(conversation_id, tool_name, idempotency_key)`, chưa tự sinh theo `plan_id:step_id`.
-
 ## 2. Kết quả kiểm thử (4/4 PASS)
 
 Nguồn: [resume-logs.json](./resume-logs.json)

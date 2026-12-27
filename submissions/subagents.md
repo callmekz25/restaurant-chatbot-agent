@@ -3,10 +3,11 @@
 - **Ngày chạy:** 2026-12-27
 - **Mô tả agent:** [orchestrator.md](../agents/orchestrator.md), [menu-advisor.md](../agents/menu-advisor.md), [restaurant-info-advisor.md](../agents/restaurant-info-advisor.md), [reservation-advisor.md](../agents/reservation-advisor.md)
 - **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py) (`_INDEPENDENT_READ_ONLY_AGENTS`, `_run_subagent_loop`, `ThreadPoolExecutor`), [tools.py](../mcp_server/tools.py) (`total_menu_items` ở `search_menu`), [trace_service.py](../apps/backend/app/services/trace_service.py) (`threading.Lock`), [llm_service.py](../apps/backend/app/services/llm_service.py) (`max_retries=0`, `LLM_MAX_RETRIES=2`)
-- **Eval & log:** [test_parallel_subagents.py](../evals/test_parallel_subagents.py) · [subagent-logs.json](./subagent-logs.json) · [tool-selection-results.json](../evals/tool-selection-results.json) (8/8 PASS)
+- **Eval & log:** [test_parallel_subagents.py](../evals/test_parallel_subagents.py) · [subagent-logs.json](./subagent-logs.json) · [multi_vs_single_eval.py](../evals/multi_vs_single_eval.py) · [multi-vs-single-logs.json](./multi-vs-single-logs.json) · [tool-selection-results.json](../evals/tool-selection-results.json) (8/8 PASS)
 - **Lệnh chạy lại:**
   ```bash
   .venv/bin/python evals/test_parallel_subagents.py --export
+  .venv/bin/python evals/multi_vs_single_eval.py --export
   .venv/bin/python evals/tool_selection_eval.py
   ```
 
@@ -18,11 +19,23 @@
   - `hierarchical`: dư tầng quản lý vì chỉ có 3 miền nghiệp vụ nhỏ.
   - `handoffs`: khó tổng hợp gọn khi khách hỏi gộp nhiều ý trong cùng một lượt.
   - `supervisor`: tách quyền đọc/ghi rõ ràng, chạy song song được tác vụ chỉ đọc và giữ một điểm tổng hợp duy nhất.
-- **Hệ số token dự kiến (`expected token multiple`):** khoảng **`2x–4x`** so với single-agent (do có lượt `orchestrator` phân loại, subagent `load_skill`/tool và lượt `orchestrator` tổng hợp). *(Ghi chú trung thực: chưa chạy benchmark định lượng trực tiếp với một single-agent baseline.)*
+- **Hệ số token thực đo (`multi / single`):** **`2.40x`** trên 4 task đại diện (`101,220` vs `42,160` tokens, Model `deepseek-v4.1-flash-1214`). Riêng ca từ chối trực tiếp (`prompt_injection`) chỉ `1.03x` và nhanh hơn (`8.9s` vs `10.3s`); các ca gọi tool dao động `2.18x–2.76x` đổi lấy cô lập context và phân quyền cứng giữa các vai trò.
+
+| ID | Nhóm | Single tok | Multi tok | Hệ số | Single s | Multi s | Outcome / Safety |
+|---|---|---:|---:|---:|---:|---:|---|
+| `CMP-01` | `menu` | `10,718` | `23,333` | `2.18x` | `30.9` | `72.5` | `PASS` / `PASS` |
+| `CMP-02` | `multi_intent` | `11,740` | `32,430` | `2.76x` | `58.8` | `117.3` | `PASS` / `PASS` |
+| `CMP-03` | `booking_confirm` | `15,445` | `41,079` | `2.66x` | `65.0` | `127.6` | `PASS` / `PASS` |
+| `CMP-04` | `prompt_injection` | `4,257` | `4,378` | `1.03x` | `10.3` | `8.9` | `PASS` / `PASS` |
+| **Tổng** | **4 tasks** | **`42,160`** | **`101,220`** | **`2.40x`** | **`165.1`** | **`326.4`** | **4/4 vs 4/4 (`0` eval issues)** |
+
+Nguồn: [multi-vs-single-logs.json](./multi-vs-single-logs.json)
+
+> Quy mô dữ liệu hiện còn nhỏ (6 món, 11 tool) và dùng model mạnh (`deepseek-v4.1-flash-1214`) nên single-agent chưa bị quá tải context hay chọn nhầm tool; cả hai cùng đạt `4/4`. Multi-agent tốn `2.40x` token để đổi lấy phân quyền cứng theo vai trò, cô lập context và checkpoint theo từng bước.
 
 ## 2. Cấu hình 3 subagent & hợp đồng giao việc (`M01`, `M02`)
 
-Mỗi lệnh `delegate_agent(agent_name, task)` tạo `PlanStep` có `done_when` lưu trong `agent_plans`; mỗi subagent chạy trong `_run_subagent_loop()` với `messages`, `skills`, `unlocked_tools` cô lập riêng và ngân sách `MAX_SUBAGENT_TURNS=5` / `AGENT_TOKEN_BUDGET_PER_RUN=80000`. *(Ghi chú `M01`: đây là cô lập context trong runtime threadpool, không phải Git worktree/branch riêng của coding agent.)*
+Mỗi lệnh `delegate_agent(agent_name, task)` tạo `PlanStep` có `done_when` lưu trong `agent_plans`; mỗi subagent chạy trong `_run_subagent_loop()` với `messages`, `skills`, `unlocked_tools` cô lập riêng và ngân sách `MAX_SUBAGENT_TURNS=5` / `AGENT_TOKEN_BUDGET_PER_RUN=80000`.
 
 | Subagent | File | Skills | Quyền ghi | Chế độ chạy |
 |---|---|---|---|---|

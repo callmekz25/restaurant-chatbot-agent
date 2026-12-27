@@ -16,7 +16,6 @@
 
 - **Kiểm tra deterministic trước:** toàn bộ grader trong `multi_trial_eval.py` (`grade_outcome`, `grade_safety`), `tool_eval.py`, `test_prompt_injection.py` và `response_evaluator.py` đều kiểm tra xác định bằng Python (schema, tool cấm, read-back SQLite, regex bảo mật, không emoji). Runtime giới hạn tự sửa lỗi tối đa `2` vòng ở `response_evaluator.py` (`MAX_EVAL_REPAIR_ROUNDS=2`) và `3` lần lặp cùng lỗi tool (`AGENT_MAX_SAME_ERROR_RETRIES=3`).
 - **`pass@k` vs `pass^k`:** `pass@k` đo xác suất có *ít nhất 1 lần* đạt trong `k` lần thử (hữu ích khi khảo sát khả năng); `pass^k` đo xác suất *cả `k` lần đều đạt* (phản ánh độ ổn định thực tế cho luồng đặt bàn).
-- **Ghi chú trung thực (`AG 07`):** chưa bật LLM-as-Judge riêng; các bài hiện tại được kiểm chứng bằng deterministic graders và đánh giá đa lượt `k=3` với LLM thật.
 
 ## 2. Bảng tổng hợp các suite
 
