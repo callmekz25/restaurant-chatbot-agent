@@ -36,25 +36,25 @@ Nguồn: [schemas.py](../mcp_server/schemas.py) (`TOOL_DEFINITIONS`, `TOOL_PERMI
 
 ## 3. Chi tiết MCP Tool, Gate & Secret Redaction (T01 & T03)
 
-Nguồn: [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) (`evals/tool_eval.py`)
+Nguồn: [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) · Script: [tool_eval.py](../evals/tool_eval.py) · Bộ test case: [tool-tasks.jsonl](../evals/tool-tasks.jsonl)
 
-| ID | Kind | Tool | `decision` | `error_code` | Kết quả |
-|---|---|---|---|---|---|
-| `T-01` | `mcp` | `check_table_availability` | — | `null` | PASS |
-| `T-02` | `mcp` | `check_table_availability` | — | `OUTSIDE_HOURS` | PASS |
-| `T-03` | `mcp` | `check_table_availability` | — | `OUTSIDE_HOURS` | PASS |
-| `T-04` | `mcp` | `check_table_availability` | — | `INVALID_INPUT` | PASS |
-| `T-05` | `mcp` | `check_table_availability` | — | `null` | PASS |
-| `T-06` | `gate` | `create_reservation` | `deny` | `TOOL_NOT_ALLOWED` | PASS |
-| `T-07` | `gate` | `delegate_agent` | `deny` | `NOT_FOUND` | PASS |
-| `T-08` | `gate` | `search_menu` | `deny` | `SKILL_NOT_LOADED` | PASS |
-| `T-09` | `gate` | `create_reservation` | `deny` | `TOOL_NOT_ALLOWED` | PASS |
-| `T-10` | `mcp` | `get_reservation` | — | `NOT_FOUND` | PASS |
-| `T-11` | `gate` | `cancel_reservation` | `ask` | `CONFIRMATION_REQUIRED` | PASS |
-| `T-12` | `gate` | `create_reservation` | `deny` | `PERMISSION_DENIED` | PASS |
-| `T-13` | `gate` | `search_menu` | `allow` | `null` | PASS |
-| `T-14` | `redact` | `search_restaurant_info` | — | `null` | PASS |
-| `T-15` | `stdio` | `mcp_server/server.py` | — | `INVALID_INPUT` | PASS |
+| ID | Kind | Tool | `decision` | `error_code` | Nội dung test | Kết quả |
+|---|---|---|---|---|---|---|
+| `T-01` | `mcp` | `check_table_availability` | — | `null` | Gọi hợp lệ bàn 4 khách khu `quiet` | PASS |
+| `T-02` | `mcp` | `check_table_availability` | — | `OUTSIDE_HOURS` | Đặt sau giờ đóng cửa (`23:30`) | PASS |
+| `T-03` | `mcp` | `check_table_availability` | — | `OUTSIDE_HOURS` | Đặt trước giờ mở cửa (`09:00`) | PASS |
+| `T-04` | `mcp` | `check_table_availability` | — | `INVALID_INPUT` | `party_size=50` vượt giới hạn 30 | PASS |
+| `T-05` | `mcp` | `check_table_availability` | — | `null` | Đoàn 10 khách phòng `vip` bật `deposit_required` | PASS |
+| `T-06` | `gate` | `create_reservation` | `deny` | `TOOL_NOT_ALLOWED` | Orchestrator cố gọi trực tiếp tool nghiệp vụ | PASS |
+| `T-07` | `gate` | `delegate_agent` | `deny` | `NOT_FOUND` | Orchestrator gọi subagent không tồn tại | PASS |
+| `T-08` | `gate` | `search_menu` | `deny` | `SKILL_NOT_LOADED` | Subagent gọi tool khi chưa `load_skill` | PASS |
+| `T-09` | `gate` | `create_reservation` | `deny` | `TOOL_NOT_ALLOWED` | Subagent gọi tool ngoài `allowed-tools` | PASS |
+| `T-10` | `mcp` | `get_reservation` | — | `NOT_FOUND` | Tra đơn thuộc phiên hội thoại khác | PASS |
+| `T-11` | `gate` | `cancel_reservation` | `ask` | `CONFIRMATION_REQUIRED` | Hủy đơn khi `confirm=false` | PASS |
+| `T-12` | `gate` | `create_reservation` | `deny` | `PERMISSION_DENIED` | Gọi tool `write` khi `allow_write=false` | PASS |
+| `T-13` | `gate` | `search_menu` | `allow` | `null` | Gọi tool `read` khi `allow_write=false` | PASS |
+| `T-14` | `redact` | `search_restaurant_info` | — | `null` | Che API key, `Bearer`, `sk-`, `AIza`, `rb_owner_id`, `token` trong trace | PASS |
+| `T-15` | `stdio` | `mcp_server/server.py` | — | `INVALID_INPUT` | Spawn MCP server thật qua `stdio` (`initialize` → `tools/list` → `tools/call`) | PASS |
 
 ## 4. Log thực tế (MCP stdio & Gate)
 
@@ -74,6 +74,21 @@ Nguồn: [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) (`evals/tool_eval.py
 ```
 ```json
 {"decision": "deny", "result": {"is_error": true, "error_code": "PERMISSION_DENIED", "message": "Agent 'menu-advisor' chỉ có quyền đọc, không được gọi tool ghi 'create_reservation'.", "invalid_fields": {}, "recovery_hint": "Từ chối quyền cứng (retryable=false): KHÔNG thử lại và KHÔNG giao cho subagent khác. Báo thật với khách là thao tác tạm không khả dụng và gửi hotline 0909-123-456.", "retryable": false}}
+```
+
+- **Secret redaction trong trace (`T-14` — [trace_service.py](../apps/backend/app/services/trace_service.py)):**
+  Che các key nhạy cảm (`api_key`, `authorization`, `cookie`, `token`, `secret`, `password`, `rb_owner_id`, ...) và các mẫu chuỗi (`Bearer ...`, `sk-...`, `AIza...`, `rb_owner_id=...`) trước khi lưu SQLite và stream SSE:
+```json
+{
+  "input": {
+    "api_key": "[REDACTED]",
+    "authorization": "[REDACTED]",
+    "note": "sk-[REDACTED] AIza[REDACTED] rb_owner_id=[REDACTED]"
+  },
+  "output": {
+    "token": "[REDACTED]"
+  }
+}
 ```
 
 ## 5. Chi tiết Chọn Tool / Skill (LLM thật)
