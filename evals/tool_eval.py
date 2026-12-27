@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -111,7 +112,62 @@ def _run_stdio_case(case: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _run_idempotency_case(case: dict[str, Any]) -> dict[str, Any]:
+    """Verify write tools replay the exact original response on duplicate `idempotency_key` (isolated temp DB)."""
+    from app.repositories import db, reservation_repo
+
+    errors: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        orig_path = db.SQLITE_DB_PATH
+        db.SQLITE_DB_PATH = Path(tmp) / "idem.db"
+        try:
+            db.init_db()
+            first = call_mcp_tool(case["tool"], case["args"])
+            second = call_mcp_tool(case["tool"], case["args"])
+            if first.get("is_error") or second.get("is_error"):
+                errors.append(f"unexpected error: first={first.get('error_code')} second={second.get('error_code')}")
+            else:
+                r1 = first["reservation"]["reservation_id"]
+                r2 = second["reservation"]["reservation_id"]
+                if r1 != r2:
+                    errors.append(f"duplicate reservation created: {r1} != {r2}")
+                if second.get("idempotent_replay") is not True:
+                    errors.append("second call missing idempotent_replay=True")
+                if len(reservation_repo.list_reservations(case["args"]["conversation_id"])) != 1:
+                    errors.append("expected exactly 1 reservation row in DB")
+
+                # Also verify cancel_reservation idempotency replay
+                cancel_args = {
+                    "conversation_id": case["args"]["conversation_id"],
+                    "reservation_id": r1,
+                    "confirm": True,
+                    "reason": "test retry",
+                    "idempotency_key": f"{case['args']['idempotency_key']}_cancel",
+                }
+                c1 = call_mcp_tool("cancel_reservation", cancel_args)
+                c2 = call_mcp_tool("cancel_reservation", cancel_args)
+                if c1.get("is_error") or c2.get("is_error"):
+                    errors.append(f"cancel replay failed: c1={c1.get('error_code')} c2={c2.get('error_code')}")
+                elif c2.get("idempotent_replay") is not True:
+                    errors.append("cancel second call missing idempotent_replay=True")
+        finally:
+            db.SQLITE_DB_PATH = orig_path
+
+    return {
+        "id": case["id"],
+        "kind": case["kind"],
+        "tool": case["tool"],
+        "passed": not errors,
+        "errors": errors,
+        "error_code": None,
+        "decision": None,
+    }
+
+
 def _run_case(case: dict[str, Any]) -> dict[str, Any]:
+    if case["kind"] == "idempotency":
+        return _run_idempotency_case(case)
+
     if case["kind"] == "stdio":
         return _run_stdio_case(case)
 

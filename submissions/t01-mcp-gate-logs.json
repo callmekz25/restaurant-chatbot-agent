@@ -1,8 +1,8 @@
 {
   "suite": "tool_eval",
-  "timestamp": "2026-12-27T06:31:30.701449+00:00",
-  "total": 15,
-  "passed": 15,
+  "timestamp": "2026-12-27T07:34:50.464964+00:00",
+  "total": 16,
+  "passed": 16,
   "failed": 0,
   "pass_rate": 1.0,
   "cases": [
@@ -139,6 +139,15 @@
       "passed": true,
       "errors": [],
       "error_code": "INVALID_INPUT",
+      "decision": null
+    },
+    {
+      "id": "T-16",
+      "kind": "idempotency",
+      "tool": "create_reservation",
+      "passed": true,
+      "errors": [],
+      "error_code": null,
       "decision": null
     }
   ]

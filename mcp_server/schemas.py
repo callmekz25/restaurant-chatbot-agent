@@ -17,6 +17,13 @@ _RESERVATION_ID = {
     "pattern": r"^RES-[A-Z0-9]{6,12}$",
     "description": "Mã đơn đặt bàn định dạng RES-XXXXXX, ví dụ 'RES-A1B2C3'.",
 }
+_IDEMPOTENCY_KEY = {
+    "type": ["string", "null"],
+    "minLength": 4,
+    "maxLength": 80,
+    "pattern": r"^[a-zA-Z0-9_.:-]{4,80}$",
+    "description": "Khóa chống lặp tác dụng phụ khi retry (không bắt buộc).",
+}
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -163,6 +170,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "customer_name",
                 "phone_number",
                 "preorders",
+                "idempotency_key",
             ],
             "properties": {
                 "conversation_id": _CONVERSATION_ID,
@@ -223,6 +231,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                     "description": "Danh sách món đặt trước (không bắt buộc).",
                 },
+                "idempotency_key": _IDEMPOTENCY_KEY,
             },
         },
     },
@@ -260,7 +269,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["conversation_id", "reservation_id", "confirm", "reason"],
+            "required": ["conversation_id", "reservation_id", "confirm", "reason", "idempotency_key"],
             "properties": {
                 "conversation_id": _CONVERSATION_ID,
                 "reservation_id": _RESERVATION_ID,
@@ -273,6 +282,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "maxLength": 200,
                     "description": "Lý do hủy đơn do khách cung cấp (không bắt buộc).",
                 },
+                "idempotency_key": _IDEMPOTENCY_KEY,
             },
         },
     },

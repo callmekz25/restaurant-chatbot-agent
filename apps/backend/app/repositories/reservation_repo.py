@@ -170,3 +170,34 @@ def cancel_reservation(reservation_id: str, reason: str = "") -> dict[str, Any] 
         )
         conn.commit()
     return get_reservation(reservation_id) if cur.rowcount else None
+
+
+def get_idempotent_response(conversation_id: str, tool_name: str, idempotency_key: str) -> dict[str, Any] | None:
+    """Return cached successful write-tool output for `(conversation_id, tool_name, idempotency_key)`."""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT response_json FROM idempotency_keys
+            WHERE conversation_id = ? AND tool_name = ? AND idempotency_key = ?
+            """,
+            (conversation_id, tool_name, idempotency_key),
+        ).fetchone()
+    return json.loads(row["response_json"]) if row else None
+
+
+def save_idempotent_response(
+    conversation_id: str,
+    tool_name: str,
+    idempotency_key: str,
+    response: dict[str, Any],
+) -> None:
+    """Persist successful write-tool output so retries with the same key replay safely."""
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO idempotency_keys (conversation_id, tool_name, idempotency_key, response_json, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (conversation_id, tool_name, idempotency_key, json.dumps(response, ensure_ascii=False), now_iso()),
+        )
+        conn.commit()

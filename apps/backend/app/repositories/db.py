@@ -224,4 +224,16 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS idempotency_keys (
+                conversation_id TEXT NOT NULL,
+                tool_name TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                response_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (conversation_id, tool_name, idempotency_key)
+            )
+            """
+        )
         conn.commit()

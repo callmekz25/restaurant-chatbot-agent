@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from mcp_server.schemas import TOOL_MAP, error_payload, validate_tool_input
+from mcp_server.schemas import TOOL_MAP, TOOL_PERMISSION_MAP, error_payload, validate_tool_input
 from app.repositories import conversation_repo, reservation_repo
 from app.services.rag_service import get_rag_service
 
@@ -274,8 +274,17 @@ def call_mcp_tool(tool_name: str, args: dict[str, Any]) -> ToolResult:
             f"Chỉ gọi các tool hợp lệ: {', '.join(TOOL_MAP)}.",
             retryable=False,
         )
+    raw_idem_key = args.get("idempotency_key")
+    idem_key = raw_idem_key.strip() if isinstance(raw_idem_key, str) and raw_idem_key.strip() else None
+    conv_id = str(args.get("conversation_id") or "")
+    use_idempotency = TOOL_PERMISSION_MAP.get(tool_name) == "write" and bool(idem_key) and bool(conv_id)
+    if use_idempotency:
+        cached = reservation_repo.get_idempotent_response(conv_id, tool_name, idem_key)  # type: ignore[arg-type]
+        if cached is not None:
+            return {**cached, "idempotent_replay": True}
+
     try:
-        return handler(args)
+        result = handler(args)
     except Exception as exc:
         return error_payload(
             "INTERNAL_ERROR",
@@ -283,3 +292,7 @@ def call_mcp_tool(tool_name: str, args: dict[str, Any]) -> ToolResult:
             "Kiểm tra tham số hoặc thử lại.",
             retryable=True,
         )
+
+    if use_idempotency and not result.get("is_error"):
+        reservation_repo.save_idempotent_response(conv_id, tool_name, idem_key, result)  # type: ignore[arg-type]
+    return result
