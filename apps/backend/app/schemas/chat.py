@@ -18,6 +18,8 @@ class CreateConversationRequest(BaseModel):
 class TraceStep(BaseModel):
     step_id: str
     parent_id: str | None = None
+    turn: int | None = None
+    trace_id: str | None = None
     type: str
     name: str
     status: str
@@ -30,6 +32,8 @@ class TraceStep(BaseModel):
 
 class ExecutionTrace(BaseModel):
     trace_id: str | None = None
+    conversation_id: str | None = None
+    turn_count: int | None = None
     stop_reason: str
     model: str
     total_duration_ms: float
@@ -61,3 +65,4 @@ class ChatResponse(BaseModel):
     user_message: MessageDTO
     assistant_message: MessageDTO
     trace: ExecutionTrace
+    conversation_trace: ExecutionTrace | None = None

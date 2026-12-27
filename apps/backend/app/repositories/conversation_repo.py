@@ -9,30 +9,42 @@ from typing import Any
 from app.repositories.db import connect, now_iso
 
 
-def create_conversation(title: str = "Cuộc trò chuyện mới") -> dict[str, Any]:
+def create_conversation(title: str = "Cuộc trò chuyện mới", owner_id: str | None = None) -> dict[str, Any]:
     conv_id = f"conv_{uuid.uuid4().hex[:10]}"
     now = now_iso()
     with connect() as conn:
         conn.execute(
-            "INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
-            (conv_id, title[:80], now, now),
+            "INSERT INTO conversations (id, owner_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (conv_id, owner_id, title[:80], now, now),
         )
         conn.commit()
     return {"id": conv_id, "title": title[:80], "created_at": now, "updated_at": now}
 
 
-def list_conversations(limit: int = 30) -> list[dict[str, Any]]:
+def list_conversations(limit: int = 30, owner_id: str | None = None) -> list[dict[str, Any]]:
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if owner_id is None:
+            rows = conn.execute(
+                "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, title, created_at, updated_at FROM conversations WHERE owner_id = ? ORDER BY updated_at DESC LIMIT ?",
+                (owner_id, limit),
+            ).fetchall()
     return [dict(r) for r in rows]
 
 
-def conversation_exists(conv_id: str) -> bool:
+def conversation_exists(conv_id: str, owner_id: str | None = None) -> bool:
     with connect() as conn:
-        row = conn.execute("SELECT 1 FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+        if owner_id is None:
+            row = conn.execute("SELECT 1 FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT 1 FROM conversations WHERE id = ? AND owner_id = ?",
+                (conv_id, owner_id),
+            ).fetchone()
     return row is not None
 
 
@@ -125,23 +137,35 @@ def append_message(
     }
 
 
-def get_messages(conv_id: str, limit: int = 50) -> list[dict[str, Any]]:
+def get_messages(conv_id: str, limit: int | None = None) -> list[dict[str, Any]]:
+    base_select = """
+        SELECT
+            m.id, m.conversation_id, m.role, m.content, m.trace_json, m.created_at,
+            t.trace_id, t.stop_reason, t.model, t.total_duration_ms,
+            t.prompt_tokens, t.completion_tokens, t.total_tokens,
+            t.step_count, t.error_code, t.steps_json
+        FROM messages m
+        LEFT JOIN traces t ON t.message_id = m.id
+        WHERE m.conversation_id = ?
+    """
     with connect() as conn:
-        rows = conn.execute(
-            """
-            SELECT
-                m.id, m.conversation_id, m.role, m.content, m.trace_json, m.created_at,
-                t.trace_id, t.stop_reason, t.model, t.total_duration_ms,
-                t.prompt_tokens, t.completion_tokens, t.total_tokens,
-                t.step_count, t.error_code, t.steps_json
-            FROM messages m
-            LEFT JOIN traces t ON t.message_id = m.id
-            WHERE m.conversation_id = ?
-            ORDER BY m.created_at ASC
-            LIMIT ?
-            """,
-            (conv_id, limit),
-        ).fetchall()
+        if limit is None:
+            rows = conn.execute(
+                f"{base_select} ORDER BY m.created_at ASC, m.rowid ASC",
+                (conv_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"""
+                SELECT * FROM (
+                    {base_select}
+                    ORDER BY m.created_at DESC, m.rowid DESC
+                    LIMIT ?
+                )
+                ORDER BY created_at ASC
+                """,
+                (conv_id, int(limit)),
+            ).fetchall()
     result: list[dict[str, Any]] = []
     for r in rows:
         legacy_raw = r["trace_json"]
@@ -162,6 +186,82 @@ def get_messages(conv_id: str, limit: int = 50) -> list[dict[str, Any]]:
             }
         )
     return result
+
+
+def get_conversation_trace(conv_id: str) -> dict[str, Any]:
+    """Aggregate all execution trace steps belonging to a conversation in chronological order."""
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                trace_id, stop_reason, model, total_duration_ms,
+                prompt_tokens, completion_tokens, total_tokens,
+                step_count, error_code, steps_json
+            FROM traces
+            WHERE conversation_id = ?
+            ORDER BY created_at ASC, rowid ASC
+            """,
+            (conv_id,),
+        ).fetchall()
+
+    steps: list[dict[str, Any]] = []
+    total_duration_ms = 0.0
+    prompt_tokens = 0
+    completion_tokens = 0
+    total_tokens = 0
+    last_stop_reason = ""
+    last_model = ""
+    last_error_code: str | None = None
+
+    for turn_idx, r in enumerate(rows, start=1):
+        prefix = f"t{turn_idx}"
+        trace_id = str(r["trace_id"])
+        raw_steps = json.loads(r["steps_json"] or "[]")
+        for s in raw_steps:
+            if not isinstance(s, dict):
+                continue
+            orig_id = str(s.get("step_id") or "")
+            orig_parent = s.get("parent_id")
+            steps.append(
+                {
+                    **s,
+                    "step_id": f"{prefix}:{orig_id}" if orig_id else f"{prefix}:step_{len(steps) + 1}",
+                    "parent_id": f"{prefix}:{orig_parent}" if orig_parent else None,
+                    "turn": turn_idx,
+                    "trace_id": trace_id,
+                }
+            )
+        total_duration_ms += float(r["total_duration_ms"] or 0)
+        prompt_tokens += int(r["prompt_tokens"] or 0)
+        completion_tokens += int(r["completion_tokens"] or 0)
+        total_tokens += int(r["total_tokens"] or 0)
+        last_stop_reason = str(r["stop_reason"] or last_stop_reason)
+        last_model = str(r["model"] or last_model)
+        if r["error_code"]:
+            last_error_code = str(r["error_code"])
+
+    usage = (
+        {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
+        }
+        if total_tokens > 0
+        else None
+    )
+    return {
+        "trace_id": conv_id,
+        "conversation_id": conv_id,
+        "turn_count": len(rows),
+        "stop_reason": last_stop_reason,
+        "model": last_model,
+        "total_duration_ms": round(total_duration_ms, 2),
+        "total_tokens": total_tokens if total_tokens > 0 else None,
+        "usage": usage,
+        "step_count": len(steps),
+        "error_code": last_error_code,
+        "steps": steps,
+    }
 
 
 def get_conversation_summary(conversation_id: str) -> tuple[str, int]:

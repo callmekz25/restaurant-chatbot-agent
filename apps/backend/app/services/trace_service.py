@@ -1,6 +1,7 @@
 """Record compact execution traces for each chat turn and emit live steps via callback."""
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -10,6 +11,51 @@ from typing import Any
 from mcp_server.tools import call_mcp_tool
 
 StepCallback = Callable[[dict[str, Any]], None]
+
+_SENSITIVE_KEYS = frozenset(
+    {
+        "api_key",
+        "apikey",
+        "llm_api_key",
+        "gemini_api_key",
+        "authorization",
+        "cookie",
+        "set-cookie",
+        "token",
+        "access_token",
+        "refresh_token",
+        "secret",
+        "password",
+        "credential",
+        "rb_owner_id",
+    }
+)
+_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._\-+/=]{8,}"), r"\1[REDACTED]"),
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{12,}\b"), "sk-[REDACTED]"),
+    (re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}\b"), "AIza[REDACTED]"),
+    (re.compile(r"\b(rb_owner_id=)[0-9a-f]{32}\b", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"(?i)((?:api[_-]?key|token|secret|password)\s*[=:]\s*)[^\s,;\"']+"), r"\1[REDACTED]"),
+)
+
+
+def redact_secrets(value: Any) -> Any:
+    """Recursively mask credentials, API keys, tokens, and session cookies before tracing."""
+    if isinstance(value, str):
+        masked = value
+        for pattern, replacement in _SECRET_PATTERNS:
+            masked = pattern.sub(replacement, masked)
+        return masked
+    if isinstance(value, dict):
+        return {
+            k: ("[REDACTED]" if str(k).lower() in _SENSITIVE_KEYS else redact_secrets(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_secrets(v) for v in value]
+    if isinstance(value, tuple):
+        return [redact_secrets(v) for v in value]
+    return value
 
 
 def elapsed_ms(t0: float) -> float:
@@ -68,9 +114,9 @@ class ExecutionTracer:
         if clean_u is not None:
             step["usage"] = clean_u
         if input_data is not None:
-            step["input"] = input_data
+            step["input"] = redact_secrets(input_data)
         if output_data is not None:
-            step["output"] = output_data
+            step["output"] = redact_secrets(output_data)
         self._steps[step_id] = step
         if self._on_step is not None:
             self._on_step(step)

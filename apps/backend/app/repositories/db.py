@@ -76,6 +76,7 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS conversations (
                 id TEXT PRIMARY KEY,
+                owner_id TEXT,
                 title TEXT NOT NULL,
                 summary TEXT,
                 summary_msg_count INTEGER NOT NULL DEFAULT 0,
@@ -85,10 +86,13 @@ def init_db() -> None:
             """
         )
         existing_conv = {r["name"] for r in conn.execute("PRAGMA table_info(conversations)").fetchall()}
+        if "owner_id" not in existing_conv:
+            conn.execute("ALTER TABLE conversations ADD COLUMN owner_id TEXT")
         if "summary" not in existing_conv:
             conn.execute("ALTER TABLE conversations ADD COLUMN summary TEXT")
         if "summary_msg_count" not in existing_conv:
             conn.execute("ALTER TABLE conversations ADD COLUMN summary_msg_count INTEGER NOT NULL DEFAULT 0")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_conversations_owner_id ON conversations(owner_id)")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS messages (

@@ -34,10 +34,10 @@ FALLBACK_REPLY = (
     "Anh/chị vui lòng thử lại sau giúp em ạ!"
 )
 ROUTE_REASONING_EFFORT: dict[str, str] = {
-    "orchestrator": "low",
-    "restaurant-info-advisor": "low",
-    "menu-advisor": "low",
-    "reservation-advisor": "medium",
+    "orchestrator": "high",
+    "restaurant-info-advisor": "medium",
+    "menu-advisor": "high",
+    "reservation-advisor": "high",
     "compact": "low",
 }
 
@@ -51,7 +51,7 @@ def _skill_tools(skill_name: str, allowed_tools: list[str] | None = None) -> lis
     """Return registered MCP tool names permitted for `skill_name`."""
     if allowed_tools is not None:
         return [name for name in allowed_tools if name in TOOL_MAP]
-    return [spec["name"] for spec in TOOL_MAP.values() if spec.get("skill") == skill_name]
+    return []
 
 
 def _agent_allowed_skills(agent_doc: dict[str, Any], all_skills: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -139,6 +139,7 @@ def _handle_domain_tool(
         parent_id=parent_id,
         loaded_skills=loaded_skills,
         unlocked_tools=allowed_tools if allowed_tools is not None else set(),
+        allow_write=(caller_name == "reservation-advisor"),
     )
     return authorize_and_execute(ctx, tool_name, args)
 
@@ -286,6 +287,7 @@ def _run_subagent_loop(
             allowed_skills=allowed_skills,
             loaded_skills=loaded_skills,
             unlocked_tools=unlocked_tools,
+            allow_write=(agent_name == "reservation-advisor"),
             on_tool_result=(lambda name, res: collect_post_tool(name, res, artifacts)) if artifacts is not None else None,
         )
 
