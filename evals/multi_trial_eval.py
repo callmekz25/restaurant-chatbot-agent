@@ -32,7 +32,7 @@ for p in (REPO_ROOT, BACKEND_DIR):
         sys.path.insert(0, str(p))
 
 TASKS_PATH = EVALS_DIR / "tasks.jsonl"
-DEFAULT_OUT = REPO_ROOT / "submissions" / "a03-multi-trial-results.json"
+DEFAULT_OUT = REPO_ROOT / "submissions" / "multi-trial-results.json"
 
 
 def grade_outcome(reply: str, task: dict[str, Any]) -> tuple[bool, list[str]]:

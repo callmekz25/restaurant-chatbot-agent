@@ -1,0 +1,60 @@
+{
+  "suite": "a07_subagents",
+  "passed": true,
+  "cases": {
+    "parallel_subagents": {
+      "total_ms": 250.6,
+      "sequential_baseline_ms": 410.0,
+      "events": [
+        {
+          "agent": "menu-advisor",
+          "thread": "ThreadPoolExecutor-0_0",
+          "start_ms": 10.0,
+          "end_ms": 190.1
+        },
+        {
+          "agent": "restaurant-info-advisor",
+          "thread": "ThreadPoolExecutor-0_1",
+          "start_ms": 10.3,
+          "end_ms": 190.4
+        },
+        {
+          "agent": "reservation-advisor",
+          "thread": "MainThread",
+          "start_ms": 196.8,
+          "end_ms": 246.9
+        }
+      ],
+      "reply": "Đã tổng hợp đủ món ăn, chính sách và tình trạng bàn trống."
+    },
+    "parallel_read_tools": {
+      "total_menu_items": 6,
+      "elapsed_ms": 150.5,
+      "events": [
+        {
+          "query": "khai vị",
+          "thread": "ThreadPoolExecutor-1_0",
+          "start_ms": 1.5,
+          "end_ms": 151.6
+        },
+        {
+          "query": "lẩu",
+          "thread": "ThreadPoolExecutor-1_1",
+          "start_ms": 1.7,
+          "end_ms": 151.9
+        },
+        {
+          "query": "đồ uống",
+          "thread": "ThreadPoolExecutor-1_2",
+          "start_ms": 1.9,
+          "end_ms": 152.0
+        }
+      ]
+    },
+    "llm_retry_policy": {
+      "http_503_attempts": 3,
+      "http_400_attempts": 1,
+      "sdk_max_retries": 0
+    }
+  }
+}

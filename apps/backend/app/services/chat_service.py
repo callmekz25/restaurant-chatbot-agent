@@ -23,7 +23,7 @@ from app.core.agent_loader import (
     render_harness_template,
 )
 from app.core.config import Settings, get_settings
-from mcp_server.schemas import TOOL_MAP, build_delegate_tool, error_payload, to_openai_tools_for_skills
+from mcp_server.schemas import TOOL_MAP, TOOL_PERMISSION_MAP, build_delegate_tool, error_payload, to_openai_tools_for_skills
 from app.repositories.conversation_repo import get_conversation_summary, save_conversation_summary
 from app.services.context_compaction import (
     compact_tool_result_for_llm,
@@ -35,6 +35,7 @@ from app.services.llm_service import call_chat_completions
 from app.services.plan_state import (
     PlanState,
     PlanStep,
+    load_latest_plan,
     load_plan_by_id,
     load_resumable_plan,
     save_plan,
@@ -378,15 +379,50 @@ def _run_subagent_loop(
                 unlocked_tools.update(res.get("unlocked_tools") or [])
             return res
 
-        for tc in tool_calls:
+        parallel_tool_indices = [
+            i
+            for i, tc in enumerate(tool_calls)
+            if TOOL_PERMISSION_MAP.get(str(tc.get("function", {}).get("name", ""))) == "read"
+        ]
+        prefetched_tool_results: dict[int, dict[str, Any]] = {}
+        if len(parallel_tool_indices) >= 2:
+            parallel_gate_ctx = GateContext(
+                caller_role=gate_ctx.caller_role,
+                caller_name=gate_ctx.caller_name,
+                conversation_id=gate_ctx.conversation_id,
+                trace=gate_ctx.trace,
+                parent_id=gate_ctx.parent_id,
+                allowed_skills=gate_ctx.allowed_skills,
+                loaded_skills=dict(loaded_skills),
+                unlocked_tools=set(unlocked_tools),
+                allow_write=False,
+                on_tool_result=None,  # Update artifacts sequentially after futures resolve.
+            )
+
+            def _exec_read_tool(tc_item: dict[str, Any]) -> dict[str, Any]:
+                t_name = str(tc_item.get("function", {}).get("name", ""))
+                t_args = _parse_args(tc_item.get("function", {}).get("arguments", "{}"))
+                return authorize_and_execute(parallel_gate_ctx, t_name, t_args)
+
+            with ThreadPoolExecutor(max_workers=min(len(parallel_tool_indices), 8)) as pool:
+                futs = {i: pool.submit(_exec_read_tool, tool_calls[i]) for i in parallel_tool_indices}
+                for i, fut in futs.items():
+                    prefetched_tool_results[i] = fut.result()
+
+        for idx, tc in enumerate(tool_calls):
             tool_name = str(tc.get("function", {}).get("name", ""))
             args = _parse_args(tc.get("function", {}).get("arguments", "{}"))
-            result = authorize_and_execute(
-                gate_ctx,
-                tool_name,
-                args,
-                load_skill_handler=_load_skill_via_gate,
-            )
+            if idx in prefetched_tool_results:
+                result = prefetched_tool_results[idx]
+                if artifacts is not None and not (isinstance(result, dict) and result.get("is_error")):
+                    collect_post_tool(tool_name, result, artifacts)
+            else:
+                result = authorize_and_execute(
+                    gate_ctx,
+                    tool_name,
+                    args,
+                    load_skill_handler=_load_skill_via_gate,
+                )
             if isinstance(result, dict) and result.get("is_error"):
                 sig = f"{tool_name}:{json.dumps(args, ensure_ascii=False, sort_keys=True)}"
                 if sig == last_error_sig:
@@ -708,6 +744,24 @@ def _format_summary_message(summary: str) -> dict[str, Any]:
     }
 
 
+def _format_decisions_message(decisions: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "role": "system",
+        "content": (
+            "[Quyết định đặt bàn đã kiểm chứng từ tool — dùng đúng số liệu này, không tự bịa hoặc sửa]\n"
+            f"{json.dumps(decisions, ensure_ascii=False)}"
+        ),
+    }
+
+
+def _has_compacted_summary(effective_history: list[dict[str, Any]]) -> bool:
+    return bool(
+        effective_history
+        and effective_history[0].get("role") == "system"
+        and "[Tóm tắt các lượt hội thoại trước" in str(effective_history[0].get("content") or "")
+    )
+
+
 def _compact_history(
     trace: ExecutionTracer,
     settings: Settings,
@@ -901,6 +955,10 @@ def run_chat_pipeline(
     if system_content:
         messages.append({"role": "system", "content": system_content})
     messages.extend(effective_history)
+    if _has_compacted_summary(effective_history):
+        latest_plan = load_latest_plan(conversation_id)
+        if latest_plan is not None and latest_plan.decisions:
+            messages.append(_format_decisions_message(latest_plan.decisions))
     messages.append({"role": "user", "content": user_message})
     deadline = t0 + settings.agent_wall_clock_sec
     reply, stop_reason, validation, active_plan = _run_llm_loop(
@@ -1066,6 +1124,8 @@ def resume_chat_pipeline(
     if system_content:
         synth_messages.append({"role": "system", "content": system_content})
     synth_messages.extend(effective_history)
+    if plan.decisions:
+        synth_messages.append(_format_decisions_message(plan.decisions))
     synth_messages.append({"role": "user", "content": plan.goal})
     synth_messages.append(
         {

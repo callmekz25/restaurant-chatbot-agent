@@ -11,8 +11,8 @@ Tests:
      subagents and only re-runs synthesis.
 
 Run:
-  cd restaurant-api && .venv/bin/python evals/test_a02_checkpoint_resume.py
-  cd restaurant-api && .venv/bin/python evals/test_a02_checkpoint_resume.py --export
+  cd restaurant-api && .venv/bin/python evals/test_checkpoint_resume.py
+  cd restaurant-api && .venv/bin/python evals/test_checkpoint_resume.py --export
 """
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ def _run_pause_and_resume_case(*, export: bool) -> dict[str, Any]:
     assert paused_plan.pause_reason == "HTTP_503"
     assert [s.status for s in paused_plan.steps] == ["done", "failed", "pending"]
     if export:
-        export_plan_snapshot(paused_plan, SUBMISSIONS_DIR / "a02-plan-paused.json")
+        export_plan_snapshot(paused_plan, SUBMISSIONS_DIR / "plan-paused.json")
 
     def fake_run2_subagent(trace, settings, agent_name, task, *args, **kwargs):
         run2_calls[agent_name] += 1
@@ -145,7 +145,7 @@ def _run_pause_and_resume_case(*, export: bool) -> dict[str, Any]:
     assert resumed_step["output"]["skipped_steps"] == ["s1"]
     assert resumed_step["output"]["resuming_steps"] == ["s2", "s3"]
     if export:
-        export_plan_snapshot(completed_plan, SUBMISSIONS_DIR / "a02-plan-completed.json")
+        export_plan_snapshot(completed_plan, SUBMISSIONS_DIR / "plan-completed.json")
 
     print("[PASS] A02-1/2: Paused on HTTP_503 after s1, resumed from SQLite checkpoint skipping s1")
     return {
@@ -270,7 +270,7 @@ def main() -> int:
             },
         }
         SUBMISSIONS_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = SUBMISSIONS_DIR / "a02-resume-logs.json"
+        out_path = SUBMISSIONS_DIR / "resume-logs.json"
         out_path.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"Exported A02 artifacts to {SUBMISSIONS_DIR}")
 

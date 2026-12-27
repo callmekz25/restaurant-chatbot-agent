@@ -10,7 +10,7 @@ Tests:
   4. Key verified decisions persist in SQLite `agent_plans.decisions` and atomic JSON snapshot.
 
 Run:
-  cd restaurant-api && .venv/bin/python evals/test_a05_context_memory.py --export
+  cd restaurant-api && .venv/bin/python evals/test_context_memory.py --export
 """
 from __future__ import annotations
 
@@ -141,7 +141,15 @@ def _test_decisions_file_persistence(*, export: bool) -> dict[str, Any]:
     )
     cost = extract_decisions_from_tool_result(
         "estimate_booking_cost",
-        {"is_error": False, "food_subtotal_vnd": 3890000, "vip_surcharge_vnd": 0, "estimated_total_vnd": 3890000, "deposit_required": True, "deposit_amount_vnd": 1167000},
+        {
+            "is_error": False,
+            "preorders": [{"item_name": "Lẩu Thái Hải Sản Tom Yum", "quantity": 10, "unit_price_vnd": 389000, "note": "Ít cay"}],
+            "food_subtotal_vnd": 3890000,
+            "vip_surcharge_vnd": 0,
+            "estimated_total_vnd": 3890000,
+            "deposit_required": True,
+            "deposit_amount_vnd": 1167000,
+        },
     )
     plan = PlanState.create(
         conv_id,
@@ -153,12 +161,45 @@ def _test_decisions_file_persistence(*, export: bool) -> dict[str, Any]:
     plan.pause("WAITING_USER_CONFIRMATION")
     save_plan(plan)
 
-    target_path = (SUBMISSIONS_DIR / "a05-decisions-snapshot.json") if export else (Path(tempfile.gettempdir()) / "a05_decisions_check.json")
+    target_path = (SUBMISSIONS_DIR / "decisions-snapshot.json") if export else (Path(tempfile.gettempdir()) / "a05_decisions_check.json")
     export_plan_snapshot(plan, target_path)
     loaded = json.loads(target_path.read_text(encoding="utf-8"))
     assert loaded["decisions"]["party_size"] == 10
     assert loaded["decisions"]["deposit_amount_vnd"] == 1167000
+    assert loaded["decisions"]["preorders"][0]["item_name"] == "Lẩu Thái Hải Sản Tom Yum"
+    assert loaded["decisions"]["preorders"][0]["note"] == "Ít cay"
     assert loaded["decisions"]["area"] if "area" in loaded["decisions"] else loaded["decisions"]["requested_area"] == "vip"
+
+    # Verify decisions are injected back into LLM context ONLY when compacted summary is active.
+    seen_short: list[dict[str, Any]] = []
+    seen_compacted: list[dict[str, Any]] = []
+
+    def capture_llm(messages, *a, **kw):
+        if kw.get("tools"):
+            if conversation_repo.get_conversation_summary(conv_id)[0]:
+                seen_compacted.extend(messages)
+            else:
+                seen_short.extend(messages)
+        return {
+            "ok": True,
+            "content": "Dạ em đã ghi nhận ạ.",
+            "tool_calls": [],
+            "raw_message": {"role": "assistant", "content": "Dạ em đã ghi nhận ạ."},
+            "finish_reason": "stop",
+            "usage": {"prompt_tokens": 50, "completion_tokens": 10, "total_tokens": 60},
+        }
+
+    with patch.object(chat_service, "call_chat_completions", capture_llm):
+        chat_service.run_chat_pipeline(conv_id, "Còn phòng không?", [])
+        assert not any("Quyết định đặt bàn đã kiểm chứng" in str(m.get("content") or "") for m in seen_short)
+        conversation_repo.save_conversation_summary(conv_id, "Khách hỏi phòng VIP 10 người.", 2)
+        chat_service.run_chat_pipeline(
+            conv_id,
+            "Xác nhận lại giúp anh món đặt trước?",
+            [{"role": "user", "content": "1"}, {"role": "assistant", "content": "2"}],
+        )
+        assert any("Lẩu Thái Hải Sản Tom Yum" in str(m.get("content") or "") for m in seen_compacted)
+
     if not export:
         target_path.unlink(missing_ok=True)
     print(f"[PASS] A05-4: durable booking decisions persisted to {target_path.name}")
@@ -186,7 +227,7 @@ def main() -> int:
 
     if args.export:
         SUBMISSIONS_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = SUBMISSIONS_DIR / "a05-context-token-logs.json"
+        out_path = SUBMISSIONS_DIR / "context-token-logs.json"
         out_path.write_text(
             json.dumps({"suite": "a05_context_memory", "passed": True, "cases": results}, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",

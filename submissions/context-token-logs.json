@@ -24,7 +24,7 @@
       "saved_pct": 82.0
     },
     "decisions_persistence": {
-      "snapshot_file": "a05-decisions-snapshot.json",
+      "snapshot_file": "decisions-snapshot.json",
       "decisions": {
         "date_time": "2026-12-30 19:00",
         "party_size": 10,
@@ -34,7 +34,15 @@
         "food_subtotal_vnd": 3890000,
         "vip_surcharge_vnd": 0,
         "estimated_total_vnd": 3890000,
-        "deposit_amount_vnd": 1167000
+        "deposit_amount_vnd": 1167000,
+        "preorders": [
+          {
+            "item_name": "Lẩu Thái Hải Sản Tom Yum",
+            "quantity": 10,
+            "unit_price_vnd": 389000,
+            "note": "Ít cay"
+          }
+        ]
       }
     }
   }

@@ -132,7 +132,12 @@ def _tool_search_menu(args: dict[str, Any]) -> ToolResult:
             f"Không tìm thấy món ăn khớp với '{query}'.",
             "Thử tên món như 'lẩu thái', 'lẩu nấm chay', 'gỏi cuốn', 'cá lóc nướng'.",
         )
-    return _ok(backend=getattr(rag, "last_menu_backend", rag.backend_name), count=len(items), items=items)
+    return _ok(
+        backend=getattr(rag, "last_menu_backend", rag.backend_name),
+        count=len(items),
+        total_menu_items=len(getattr(rag, "menu_items", items)),
+        items=items,
+    )
 
 
 def _check_opening_hours(date_time: str) -> ToolResult | None:
@@ -180,7 +185,18 @@ def _tool_estimate_booking_cost(args: dict[str, Any]) -> ToolResult:
         if deposit_required
         else 0
     )
+    compact_preorders = [
+        {
+            "item_name": p.get("item_name"),
+            "quantity": p.get("quantity"),
+            "unit_price_vnd": p.get("unit_price_vnd", 0),
+            "subtotal_vnd": p.get("subtotal_vnd", 0),
+            "note": p.get("note") or "",
+        }
+        for p in preorders
+    ]
     return _ok(
+        preorders=compact_preorders,
         food_subtotal_vnd=food_subtotal_vnd,
         vip_surcharge_vnd=vip_surcharge_vnd,
         estimated_total_vnd=estimated_total_vnd,

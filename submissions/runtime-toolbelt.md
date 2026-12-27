@@ -4,15 +4,15 @@
 - **Runtime:** Tự viết Python loop — [chat_service.py](../apps/backend/app/services/chat_service.py), [config.py](../apps/backend/app/core/config.py), [tool_gate.py](../apps/backend/app/services/tool_gate.py), [agent_loader.py](../apps/backend/app/core/agent_loader.py)
 - **Tool schema:** [schemas.py](../mcp_server/schemas.py) (`9` MCP tool + `2` meta-tool), [tools.py](../mcp_server/tools.py)
 - **Lý do chọn tự viết loop:** kiểm soát trực tiếp 1 cổng `tool_gate.py`, gắn thẳng budget A01, SQLite checkpoint A02, compaction A05, trace SSE/SQLite.
-- **Eval & log:** [test_a04_runtime_modes.py](../evals/test_a04_runtime_modes.py) · [a04-runtime-mode-logs.json](./a04-runtime-mode-logs.json)
+- **Eval & log:** [test_runtime_modes.py](../evals/test_runtime_modes.py) · [runtime-mode-logs.json](./runtime-mode-logs.json)
 - **Lệnh chạy lại:**
   ```bash
-  .venv/bin/python evals/test_a04_runtime_modes.py --export
+  .venv/bin/python evals/test_runtime_modes.py --export
   ```
 
 ## 1. Danh sách tool & phân quyền
 
-Nguồn: [schemas.py](../mcp_server/schemas.py), [a04-runtime-mode-logs.json](./a04-runtime-mode-logs.json) (`7` read / `2` write)
+Nguồn: [schemas.py](../mcp_server/schemas.py), [runtime-mode-logs.json](./runtime-mode-logs.json) (`7` read / `2` write)
 
 | Tool / Meta-tool | Quyền | Skill mở khóa | Agent |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Nguồn: [schemas.py](../mcp_server/schemas.py), [a04-runtime-mode-logs.json](./
 
 ## 2. Kết quả kiểm thử (3/3 PASS)
 
-Nguồn: [a04-runtime-mode-logs.json](./a04-runtime-mode-logs.json)
+Nguồn: [runtime-mode-logs.json](./runtime-mode-logs.json)
 
 | ID | Check | `error_code` | `retryable` | Kết quả |
 |---|---|---|---|---|

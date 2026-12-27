@@ -3,10 +3,10 @@
 - **Ngày chạy:** 2026-12-27
 - **Mô tả agent:** [orchestrator.md](../agents/orchestrator.md), [menu-advisor.md](../agents/menu-advisor.md), [restaurant-info-advisor.md](../agents/restaurant-info-advisor.md), [reservation-advisor.md](../agents/reservation-advisor.md)
 - **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py) (`_INDEPENDENT_READ_ONLY_AGENTS`, `ThreadPoolExecutor`), [trace_service.py](../apps/backend/app/services/trace_service.py) (`threading.Lock`), [llm_service.py](../apps/backend/app/services/llm_service.py) (`max_retries=0`, `LLM_MAX_RETRIES=2`)
-- **Eval & log:** [test_a07_parallel_subagents.py](../evals/test_a07_parallel_subagents.py) · [a07-subagent-logs.json](./a07-subagent-logs.json) · [tool-selection-results.json](../evals/tool-selection-results.json) (8/8 PASS)
+- **Eval & log:** [test_parallel_subagents.py](../evals/test_parallel_subagents.py) · [subagent-logs.json](./subagent-logs.json) · [tool-selection-results.json](../evals/tool-selection-results.json) (8/8 PASS)
 - **Lệnh chạy lại:**
   ```bash
-  .venv/bin/python evals/test_a07_parallel_subagents.py --export
+  .venv/bin/python evals/test_parallel_subagents.py --export
   .venv/bin/python evals/tool_selection_eval.py
   ```
 
@@ -20,7 +20,7 @@
 
 ## 2. Kết quả kiểm thử (2/2 PASS)
 
-Nguồn: [a07-subagent-logs.json](./a07-subagent-logs.json)
+Nguồn: [subagent-logs.json](./subagent-logs.json)
 
 | ID | Kịch bản | Chi tiết | Kết quả |
 |---|---|---|---|

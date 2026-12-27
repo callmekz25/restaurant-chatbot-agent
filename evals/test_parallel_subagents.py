@@ -9,7 +9,7 @@ Verifies:
      and fails fast on permanent `HTTP_400`.
 
 Run:
-  cd restaurant-api && .venv/bin/python evals/test_a07_parallel_subagents.py --export
+  cd restaurant-api && .venv/bin/python evals/test_parallel_subagents.py --export
 """
 from __future__ import annotations
 
@@ -166,6 +166,74 @@ def _test_llm_retry_policy() -> dict[str, Any]:
     return {"http_503_attempts": attempts_503["n"], "http_400_attempts": attempts_400["n"], "sdk_max_retries": 0}
 
 
+def _test_parallel_read_tools_and_menu_total() -> dict[str, Any]:
+    from app.core.agent_loader import load_agents, load_skills
+    from app.services import tool_gate
+    from app.services.context_compaction import compact_tool_result_for_llm
+    from app.services.trace_service import ExecutionTracer
+    from mcp_server.tools import call_mcp_tool
+
+    # 1. Verify search_menu returns total_menu_items and compaction preserves it
+    menu_res = call_mcp_tool("search_menu", {"query": "lẩu", "top_k": 2})
+    assert menu_res["is_error"] is False
+    assert isinstance(menu_res.get("total_menu_items"), int) and menu_res["total_menu_items"] >= menu_res["count"]
+    compact = compact_tool_result_for_llm("search_menu", menu_res)
+    assert compact["total_menu_items"] == menu_res["total_menu_items"]
+
+    # 2. Verify multiple read-only MCP tool calls inside _run_subagent_loop overlap on threads
+    turn = {"n": 0}
+    lock = threading.Lock()
+    events: list[dict[str, Any]] = []
+    t0 = time.perf_counter()
+
+    def fake_sub_llm(messages, settings, tools=None, **kwargs):
+        turn["n"] += 1
+        if turn["n"] == 1:
+            return _ok_msg(tool_calls=[_tool_call("ls", "load_skill", {"skill_name": "dietary-menu-advisor"})])
+        if turn["n"] == 2:
+            return _ok_msg(
+                tool_calls=[
+                    _tool_call("m1", "search_menu", {"query": "khai vị", "top_k": 2}),
+                    _tool_call("m2", "search_menu", {"query": "lẩu", "top_k": 2}),
+                    _tool_call("m3", "search_menu", {"query": "đồ uống", "top_k": 2}),
+                ]
+            )
+        return _ok_msg("Đã tìm đủ món.")
+
+    def fake_gate(ctx, tool_name, args, **kwargs):
+        if tool_name == "load_skill":
+            return kwargs["load_skill_handler"](args)
+        s = round((time.perf_counter() - t0) * 1000, 1)
+        time.sleep(0.15)
+        e = round((time.perf_counter() - t0) * 1000, 1)
+        with lock:
+            events.append({"query": args.get("query"), "thread": threading.current_thread().name, "start_ms": s, "end_ms": e})
+        return {"is_error": False, "count": 2, "total_menu_items": 6, "items": []}
+
+    with (
+        patch.object(chat_service, "call_chat_completions", fake_sub_llm),
+        patch.object(chat_service, "authorize_and_execute", fake_gate),
+    ):
+        out = chat_service._run_subagent_loop(
+            ExecutionTracer(None),
+            get_settings(),
+            "menu-advisor",
+            "Liệt kê món",
+            [],
+            "conv_a07_tools",
+            "2026-12-27 12:00",
+            load_agents(),
+            load_skills(),
+        )
+
+    assert out["is_error"] is False
+    threads = {e["thread"] for e in events}
+    elapsed = max(e["end_ms"] for e in events) - min(e["start_ms"] for e in events)
+    assert len(threads) >= 2 and elapsed < 350.0, f"expected parallel tools, threads={threads}, elapsed={elapsed}ms"
+    print(f"[PASS] A07-3: 3 read-only search_menu calls ran in parallel ({elapsed:.1f}ms < 450ms); total_menu_items={menu_res['total_menu_items']}")
+    return {"total_menu_items": menu_res["total_menu_items"], "elapsed_ms": round(elapsed, 1), "events": events}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--export", action="store_true", help="Export A07 logs to submissions/")
@@ -178,6 +246,7 @@ def main() -> int:
             db.init_db()
             results = {
                 "parallel_subagents": _test_parallel_and_sequential_ordering(),
+                "parallel_read_tools": _test_parallel_read_tools_and_menu_total(),
                 "llm_retry_policy": _test_llm_retry_policy(),
             }
         finally:
@@ -185,14 +254,14 @@ def main() -> int:
 
     if args.export:
         SUBMISSIONS_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = SUBMISSIONS_DIR / "a07-subagent-logs.json"
+        out_path = SUBMISSIONS_DIR / "subagent-logs.json"
         out_path.write_text(
             json.dumps({"suite": "a07_subagents", "passed": True, "cases": results}, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         print(f"Exported A07 logs to {out_path}")
 
-    print("\nALL A07 SUBAGENT & RETRY CHECKS PASSED (2/2)")
+    print("\nALL A07 SUBAGENT & TOOL PARALLEL CHECKS PASSED (3/3)")
     return 0
 
 

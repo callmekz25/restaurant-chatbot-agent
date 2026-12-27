@@ -9,7 +9,7 @@ Tests:
   6. HTTP_500, TOKEN_LIMIT, and EMPTY_RESPONSE never fail silently.
 
 Run:
-  cd restaurant-api && .venv/bin/python evals/test_a01_loop_limits.py --export
+  cd restaurant-api && .venv/bin/python evals/test_loop_limits.py --export
 """
 from __future__ import annotations
 
@@ -290,7 +290,7 @@ def main() -> int:
 
     if args.export:
         SUBMISSIONS_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = SUBMISSIONS_DIR / "a01-loop-limit-logs.json"
+        out_path = SUBMISSIONS_DIR / "loop-limit-logs.json"
         out_path.write_text(
             json.dumps({"suite": "a01_loop_limits", "passed": True, "cases": results}, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",

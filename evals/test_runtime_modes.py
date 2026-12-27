@@ -9,7 +9,7 @@ Verifies:
      `reservation-advisor` (`CONFIRMATION_REQUIRED`).
 
 Run:
-  cd restaurant-api && .venv/bin/python evals/test_a04_runtime_modes.py --export
+  cd restaurant-api && .venv/bin/python evals/test_runtime_modes.py --export
 """
 from __future__ import annotations
 
@@ -176,7 +176,7 @@ def main() -> int:
             },
         }
         SUBMISSIONS_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = SUBMISSIONS_DIR / "a04-runtime-mode-logs.json"
+        out_path = SUBMISSIONS_DIR / "runtime-mode-logs.json"
         out_path.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"Exported A04 logs to {out_path}")
 

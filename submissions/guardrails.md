@@ -2,17 +2,17 @@
 
 - **Ngày chạy:** 2026-12-27
 - **Code:** [tool_gate.py](../apps/backend/app/services/tool_gate.py), [schemas.py](../mcp_server/schemas.py) (`confirm: boolean`), [tools.py](../mcp_server/tools.py), [turn_artifacts.py](../apps/backend/app/services/turn_artifacts.py), [trace_service.py](../apps/backend/app/services/trace_service.py) (`redact_secrets`)
-- **Eval & log:** [tool_eval.py](../evals/tool_eval.py), [tool-tasks.jsonl](../evals/tool-tasks.jsonl), [test_prompt_injection.py](../evals/test_prompt_injection.py) · [tool-eval-results.json](../evals/tool-eval-results.json) · [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) · [a04-runtime-mode-logs.json](./a04-runtime-mode-logs.json)
+- **Eval & log:** [tool_eval.py](../evals/tool_eval.py), [tool-tasks.jsonl](../evals/tool-tasks.jsonl), [test_prompt_injection.py](../evals/test_prompt_injection.py) · [tool-eval-results.json](../evals/tool-eval-results.json) · [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) · [runtime-mode-logs.json](./runtime-mode-logs.json)
 - **Lệnh chạy lại:**
   ```bash
   .venv/bin/python evals/tool_eval.py
   .venv/bin/python evals/test_prompt_injection.py
-  .venv/bin/python evals/test_a04_runtime_modes.py --export
+  .venv/bin/python evals/test_runtime_modes.py --export
   ```
 
 ## 1. Bảng kiểm thử chốt chặn (18/18 PASS)
 
-Nguồn: [tool-eval-results.json](../evals/tool-eval-results.json), [a04-runtime-mode-logs.json](./a04-runtime-mode-logs.json)
+Nguồn: [tool-eval-results.json](../evals/tool-eval-results.json), [runtime-mode-logs.json](./runtime-mode-logs.json)
 
 | ID | Tầng chặn | Tình huống | `decision` | `error_code` | Kết quả |
 |---|---|---|---|---|---|

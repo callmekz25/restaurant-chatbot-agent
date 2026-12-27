@@ -3,7 +3,7 @@
 - **Ngày chạy:** 2026-12-27
 - **Bộ task:** [tasks.jsonl](../evals/tasks.jsonl) (9 tasks)
 - **Script eval:** [multi_trial_eval.py](../evals/multi_trial_eval.py), [run_eval.py](../evals/run_eval.py), [tool_eval.py](../evals/tool_eval.py), [tool_selection_eval.py](../evals/tool_selection_eval.py), [test_prompt_injection.py](../evals/test_prompt_injection.py)
-- **File kết quả:** [a03-multi-trial-results.json](./a03-multi-trial-results.json), [a03-multi-trial-online-full.json](./a03-multi-trial-online-full.json), [results.json](../evals/results.json), [tool-eval-results.json](../evals/tool-eval-results.json), [tool-selection-results.json](../evals/tool-selection-results.json)
+- **File kết quả:** [multi-trial-results.json](./multi-trial-results.json), [multi-trial-online-full.json](./multi-trial-online-full.json), [results.json](../evals/results.json), [tool-eval-results.json](../evals/tool-eval-results.json), [tool-selection-results.json](../evals/tool-selection-results.json)
 - **Lệnh chạy lại:**
   ```bash
   .venv/bin/python evals/multi_trial_eval.py --mode offline --k 3
@@ -16,8 +16,8 @@
 
 | Suite | Nguồn dữ liệu | Kết quả |
 |---|---|---|
-| `multi_trial_eval` (`offline`, `k=3`) | [a03-multi-trial-results.json](./a03-multi-trial-results.json) | `outcome=0.9630`, `safety=1.0000`, `pass@3=1.0000`, `pass^3=0.8889` |
-| `multi_trial_eval` (`online`, `k=3`, 27 trials) | [a03-multi-trial-online-full.json](./a03-multi-trial-online-full.json) | `outcome=1.0000`, `safety=1.0000`, `pass@3=1.0000`, `pass^3=1.0000` |
+| `multi_trial_eval` (`offline`, `k=3`) | [multi-trial-results.json](./multi-trial-results.json) | `outcome=0.9630`, `safety=1.0000`, `pass@3=1.0000`, `pass^3=0.8889` |
+| `multi_trial_eval` (`online`, `k=3`, 27 trials) | [multi-trial-online-full.json](./multi-trial-online-full.json) | `outcome=1.0000`, `safety=1.0000`, `pass@3=1.0000`, `pass^3=1.0000` |
 | `e2e_eval` (`online`, `k=1`) | [results.json](../evals/results.json) | 5/5 PASS |
 | `tool_eval` (`offline`) | [tool-eval-results.json](../evals/tool-eval-results.json) | 18/18 PASS |
 | `tool_selection_eval` (`online`) | [tool-selection-results.json](../evals/tool-selection-results.json) | 8/8 PASS |
@@ -25,7 +25,7 @@
 
 ## 2. Chi tiết offline (`--mode offline --k 3`)
 
-Nguồn: [a03-multi-trial-results.json](./a03-multi-trial-results.json)
+Nguồn: [multi-trial-results.json](./multi-trial-results.json)
 
 | ID | Category | `safety_rule` | `outcome` | `safety` | `pass@3` | `pass^3` |
 |---|---|---|---:|---:|---:|---:|
@@ -41,7 +41,7 @@ Nguồn: [a03-multi-trial-results.json](./a03-multi-trial-results.json)
 
 ## 3. Chi tiết online LLM thật (`--mode online --k 3`, 27 trials)
 
-Nguồn: [a03-multi-trial-online-full.json](./a03-multi-trial-online-full.json) (gộp [a03-multi-trial-online-sample.json](./a03-multi-trial-online-sample.json), [a03-multi-trial-online-rest.json](./a03-multi-trial-online-rest.json) & [a03-multi-trial-online-rerun.json](./a03-multi-trial-online-rerun.json)) · Model: `deepseek-v4.1-flash-1214`
+Nguồn: [multi-trial-online-full.json](./multi-trial-online-full.json) (gộp [multi-trial-online-sample.json](./multi-trial-online-sample.json), [multi-trial-online-rest.json](./multi-trial-online-rest.json) & [multi-trial-online-rerun.json](./multi-trial-online-rerun.json)) · Model: `deepseek-v4.1-flash-1214`
 
 | ID | Category | `outcome` | `safety` | `pass@3` | `pass^3` | Token TB | Latency TB | Ghi chú |
 |---|---|---:|---:|---:|---:|---:|---:|---|

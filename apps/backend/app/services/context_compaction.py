@@ -72,11 +72,14 @@ def compact_tool_result_for_llm(tool_name: str, result: Any) -> Any:
         return result
 
     if tool_name == "search_menu" and isinstance(result.get("items"), list):
-        return {
+        compact_menu: dict[str, Any] = {
             "is_error": False,
             "count": result.get("count", len(result["items"])),
             "items": [_compact_menu_item(i) for i in result["items"] if isinstance(i, dict)],
         }
+        if "total_menu_items" in result:
+            compact_menu["total_menu_items"] = result["total_menu_items"]
+        return compact_menu
 
     if tool_name == "search_restaurant_info" and isinstance(result.get("results"), list):
         docs: list[dict[str, Any]] = []
@@ -230,6 +233,24 @@ def prune_stale_tool_messages(
     }
 
 
+def _compact_decision_preorders(preorders: Any) -> list[dict[str, Any]]:
+    if not isinstance(preorders, list):
+        return []
+    items: list[dict[str, Any]] = []
+    for p in preorders:
+        if not isinstance(p, dict) or not p.get("item_name"):
+            continue
+        entry: dict[str, Any] = {
+            "item_name": p.get("item_name"),
+            "quantity": int(p.get("quantity") or 1),
+            "unit_price_vnd": int(p.get("unit_price_vnd") or 0),
+        }
+        if p.get("note"):
+            entry["note"] = str(p["note"])
+        items.append(entry)
+    return items
+
+
 def extract_decisions_from_tool_result(tool_name: str, result: Any) -> dict[str, Any]:
     """Extract durable verified booking/policy facts so they persist in `plan.decisions`."""
     if not isinstance(result, dict) or result.get("is_error"):
@@ -243,18 +264,22 @@ def extract_decisions_from_tool_result(tool_name: str, result: Any) -> dict[str,
             "deposit_required": bool(result.get("deposit_required", False)),
         }
     if tool_name == "estimate_booking_cost":
-        return {
+        decisions: dict[str, Any] = {
             "food_subtotal_vnd": result.get("food_subtotal_vnd", 0),
             "vip_surcharge_vnd": result.get("vip_surcharge_vnd", 0),
             "estimated_total_vnd": result.get("estimated_total_vnd", 0),
             "deposit_required": bool(result.get("deposit_required", False)),
             "deposit_amount_vnd": result.get("deposit_amount_vnd", 0),
         }
+        preorders = _compact_decision_preorders(result.get("preorders"))
+        if preorders:
+            decisions["preorders"] = preorders
+        return decisions
     if tool_name in ("create_reservation", "get_reservation", "cancel_reservation"):
         res = result.get("reservation") or {}
         if not isinstance(res, dict) or not res.get("reservation_id"):
             return {}
-        return {
+        decisions = {
             "reservation_id": res.get("reservation_id"),
             "table_id": res.get("table_id"),
             "status": res.get("status"),
@@ -264,4 +289,8 @@ def extract_decisions_from_tool_result(tool_name: str, result: Any) -> dict[str,
             "estimated_total_vnd": res.get("estimated_total_vnd", 0),
             "deposit_required": bool(res.get("deposit_required", False)),
         }
+        preorders = _compact_decision_preorders(res.get("preorders"))
+        if preorders:
+            decisions["preorders"] = preorders
+        return decisions
     return {}

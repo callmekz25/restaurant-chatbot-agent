@@ -2,10 +2,10 @@
 
 - **Ngày chạy:** 2026-12-27
 - **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py), [config.py](../apps/backend/app/core/config.py), [llm_service.py](../apps/backend/app/services/llm_service.py), [trace_service.py](../apps/backend/app/services/trace_service.py), [.env.example](../.env.example)
-- **Eval & log:** [test_a01_loop_limits.py](../evals/test_a01_loop_limits.py) · [a01-loop-limit-logs.json](./a01-loop-limit-logs.json)
+- **Eval & log:** [test_loop_limits.py](../evals/test_loop_limits.py) · [loop-limit-logs.json](./loop-limit-logs.json)
 - **Lệnh chạy lại:**
   ```bash
-  .venv/bin/python evals/test_a01_loop_limits.py --export
+  .venv/bin/python evals/test_loop_limits.py --export
   ```
 
 ## 1. Cấu hình giới hạn
@@ -23,7 +23,7 @@ Nguồn: [config.py](../apps/backend/app/core/config.py), [chat_service.py](../a
 
 ## 2. Kết quả kiểm thử (6/6 PASS)
 
-Nguồn: [a01-loop-limit-logs.json](./a01-loop-limit-logs.json)
+Nguồn: [loop-limit-logs.json](./loop-limit-logs.json)
 
 | ID | `stop_reason` | `error_code` / `pause_reason` | Số lượt / token / thời gian | Kết quả |
 |---|---|---|---|---|
