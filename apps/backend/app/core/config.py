@@ -37,10 +37,16 @@ class Settings:
     llm_model: str
     llm_api_key: str
     llm_timeout_sec: int
+    llm_max_retries: int
     gemini_api_key: str
     gemini_embedding_model: str
     compact_trigger_tokens: int
     keep_recent_messages: int
+    agent_token_budget_per_run: int
+    agent_wall_clock_sec: float
+    agent_max_same_error_retries: int
+    max_agent_turns: int
+    max_subagent_turns: int
 
     @property
     def has_api_key(self) -> bool:
@@ -61,8 +67,14 @@ def get_settings() -> Settings:
         llm_model=os.getenv("LLM_MODEL", "deepseek-v4.1-flash-1214"),
         llm_api_key=os.getenv("LLM_API_KEY", "").strip(),
         llm_timeout_sec=int(os.getenv("LLM_TIMEOUT_SEC", "180")),
+        llm_max_retries=max(0, int(os.getenv("LLM_MAX_RETRIES", "2"))),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_embedding_model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip(),
-        compact_trigger_tokens=max(1000, int(os.getenv("CONTEXT_COMPACT_TRIGGER_TOKENS", "24000"))),
+        compact_trigger_tokens=max(1000, int(os.getenv("CONTEXT_COMPACT_TRIGGER_TOKENS", "12000"))),
         keep_recent_messages=max(2, int(os.getenv("CONTEXT_KEEP_RECENT_MESSAGES", "6"))),
+        agent_token_budget_per_run=max(1000, int(os.getenv("AGENT_TOKEN_BUDGET_PER_RUN", "80000"))),
+        agent_wall_clock_sec=max(5.0, float(os.getenv("AGENT_WALL_CLOCK_SEC", "240"))),
+        agent_max_same_error_retries=max(1, int(os.getenv("AGENT_MAX_SAME_ERROR_RETRIES", "3"))),
+        max_agent_turns=max(1, int(os.getenv("MAX_AGENT_TURNS", "5"))),
+        max_subagent_turns=max(1, int(os.getenv("MAX_SUBAGENT_TURNS", "5"))),
     )

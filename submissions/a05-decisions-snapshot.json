@@ -1,0 +1,34 @@
+{
+  "plan_id": "plan_52012c96a9",
+  "conversation_id": "conv_94c5da5954",
+  "goal": "Đặt phòng VIP 10 khách kèm món đặt trước",
+  "status": "paused",
+  "pause_reason": "WAITING_USER_CONFIRMATION",
+  "decisions": {
+    "date_time": "2026-12-30 19:00",
+    "party_size": 10,
+    "requested_area": "vip",
+    "available": true,
+    "deposit_required": true,
+    "food_subtotal_vnd": 3890000,
+    "vip_surcharge_vnd": 0,
+    "estimated_total_vnd": 3890000,
+    "deposit_amount_vnd": 1167000
+  },
+  "artifacts": {},
+  "steps": [
+    {
+      "step_id": "s1",
+      "agent_name": "reservation-advisor",
+      "task": "Kiểm tra bàn và tính cọc",
+      "done_when": "Kiểm chứng bàn trống/chi phí/đơn từ tool; thao tác ghi chỉ thực thi khi khách đã xác nhận",
+      "status": "done",
+      "tool_call_id": "",
+      "result_summary": "Đã kiểm tra phòng VIP trống, cọc 1.167.000đ (30%).",
+      "error_code": null,
+      "attempts": 0
+    }
+  ],
+  "created_at": "2026-12-27T08:25:32.615919+00:00",
+  "updated_at": "2026-12-27T08:25:32.615969+00:00"
+}

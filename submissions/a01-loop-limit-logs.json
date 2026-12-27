@@ -1,0 +1,56 @@
+{
+  "suite": "a01_loop_limits",
+  "passed": true,
+  "cases": {
+    "max_invocations": {
+      "stop_reason": "MAX_INVOCATIONS",
+      "error_code": "MAX_INVOCATIONS",
+      "llm_calls": 5,
+      "total_tokens": 600,
+      "reply": "Dạ yêu cầu này cần nhiều bước xử lý vượt giới hạn lượt hiện tại. Anh/chị vui lòng tách nhỏ yêu cầu hoặc thử lại giúp em ạ!"
+    },
+    "max_subagent_turns": {
+      "stop_reason": "CHECKPOINT_PAUSED",
+      "pause_reason": "MAX_SUBAGENT_TURNS",
+      "subagent_llm_calls": 5,
+      "total_tokens": 480,
+      "reply": "Dạ tác vụ tra cứu vượt giới hạn số lượt cho phép. Anh/chị vui lòng nói rõ thêm thông tin hoặc liên hệ hotline 0909-123-456 giúp em ạ!"
+    },
+    "token_budget_exceeded": {
+      "stop_reason": "TOKEN_BUDGET_EXCEEDED",
+      "error_code": "TOKEN_BUDGET_EXCEEDED",
+      "token_budget": 1000,
+      "total_tokens": 1300,
+      "llm_calls": 2,
+      "reply": "Dạ phiên xử lý vừa chạm ngân sách token tối đa cho một lượt. Anh/chị vui lòng rút gọn yêu cầu hoặc tiếp tục từ bước đang lưu giúp em ạ!"
+    },
+    "time_limit_exceeded": {
+      "stop_reason": "TIME_LIMIT_EXCEEDED",
+      "error_code": "TIME_LIMIT_EXCEEDED",
+      "wall_clock_limit_sec": 0.15,
+      "duration_ms": 211.19,
+      "llm_calls": 1,
+      "reply": "Dạ hệ thống đã tạm dừng vì vượt giới hạn thời gian xử lý cho một lượt. Anh/chị vui lòng thử lại hoặc tiếp tục từ checkpoint giúp em ạ!"
+    },
+    "no_progress_detected": {
+      "stop_reason": "CHECKPOINT_PAUSED",
+      "pause_reason": "NO_PROGRESS_DETECTED",
+      "subagent_llm_calls": 3,
+      "reply": "Dạ em đã tạm dừng vì thao tác tra cứu bị lặp lỗi liên tiếp mà không có tiến triển mới. Anh/chị vui lòng kiểm tra lại thông tin hoặc liên hệ hotline 0909-123-456 giúp em ạ!"
+    },
+    "explicit_error_stop_reasons": {
+      "HTTP_500": {
+        "stop_reason": "HTTP_500",
+        "error_code": "HTTP_500"
+      },
+      "TOKEN_LIMIT": {
+        "stop_reason": "TOKEN_LIMIT",
+        "error_code": "TOKEN_LIMIT"
+      },
+      "EMPTY_RESPONSE": {
+        "stop_reason": "EMPTY_RESPONSE",
+        "error_code": "EMPTY_RESPONSE"
+      }
+    }
+  }
+}

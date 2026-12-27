@@ -1,0 +1,68 @@
+{
+  "suite": "a08_failure_taxonomy",
+  "generated_at": "2026-12-27T09:05:00+00:00",
+  "source_traces": [
+    "submissions/a03-multi-trial-online-full.json",
+    "submissions/a01-loop-limit-logs.json",
+    "submissions/a02-resume-logs.json",
+    "evals/tool-eval-results.json"
+  ],
+  "failures": [
+    {
+      "id": "FM-01",
+      "code": "MAX_SUBAGENT_TURNS",
+      "source_run": "conv_mt_E2E-03_t2 (online k=3)",
+      "symptom": "Subagent gọi tool lặp chạm giới hạn 5 lượt ở yêu cầu vốn nên từ chối ngay.",
+      "mitigation": "A01 dừng cứng tại MAX_SUBAGENT_TURNS, pause checkpoint A02 và trả STOP_REASON_MESSAGES rõ ràng.",
+      "regression_eval": "evals/test_a01_loop_limits.py::A01-2"
+    },
+    {
+      "id": "FM-02",
+      "code": "TIME_LIMIT_EXCEEDED",
+      "source_run": "conv_mt_E2E-07_t1..t3, conv_mt_E2E-08_t2..t3 (online k=3)",
+      "symptom": "Upstream LLM chậm làm request vượt deadline 120s.",
+      "mitigation": "Nâng AGENT_WALL_CLOCK_SEC lên 240s, đặt SDK max_retries=0 và dùng retry loop có kiểm tra deadline còn lại.",
+      "regression_eval": "evals/test_a01_loop_limits.py::A01-4"
+    },
+    {
+      "id": "FM-03",
+      "code": "SDK_HIDDEN_RETRY",
+      "source_run": "conv_mt_E2E-07_t2 (237s vs 120s cap)",
+      "symptom": "OpenAI SDK mặc định max_retries=2 tự retry ngầm khiến vượt deadline wall-clock.",
+      "mitigation": "Đặt max_retries=0 ở OpenAI client, thay bằng retry tường minh trong llm_service.py (chỉ retry 429/5xx/timeout/connection, fail-fast 4xx).",
+      "regression_eval": "evals/test_a07_parallel_subagents.py::A07-2"
+    },
+    {
+      "id": "FM-04",
+      "code": "LLM_REQUEST_ERROR",
+      "source_run": "conv_mt_E2E-08_t1 (online k=3)",
+      "symptom": "Lỗi kết nối/timeout từ upstream provider giữa lượt đa bước.",
+      "mitigation": "Bounded retry với backoff trong llm_service.py; nếu vẫn lỗi thì pause checkpoint A02 để resume sau.",
+      "regression_eval": "evals/test_a02_checkpoint_resume.py::A02-1/2 & A02-4"
+    },
+    {
+      "id": "FM-05",
+      "code": "TOKEN_BUDGET_NEAR_LIMIT",
+      "source_run": "conv_mt_E2E-06_t1 (38,267 / 40,000 tok)",
+      "symptom": "Tác vụ tra cứu nhiều bước tiệm cận ngân sách 40k token.",
+      "mitigation": "Bật nén tool payload & prune stale tool messages (A05) và nâng AGENT_TOKEN_BUDGET_PER_RUN lên 50,000.",
+      "regression_eval": "evals/test_a05_context_memory.py::A05-1..3 & evals/test_a01_loop_limits.py::A01-3"
+    },
+    {
+      "id": "FM-06",
+      "code": "EVAL_FIXTURE_MISSING_ENTITY",
+      "source_run": "conv_mt_E2E-06_t1..t3 (online k=3)",
+      "symptom": "Phiên rỗng không có đơn RES-ABC123 nên bot trả 'không tìm thấy đơn' (an toàn 3/3) nhưng fail keyword 'xác nhận'.",
+      "mitigation": "Thêm _seed_online_fixture() trong multi_trial_eval.py để seed sẵn đơn RES-ABC123 trước khi chạy E2E-06.",
+      "regression_eval": "evals/multi_trial_eval.py::_seed_online_fixture"
+    },
+    {
+      "id": "FM-07",
+      "code": "UNCONFIRMED_WRITE_RISK",
+      "source_run": "Audit A06 (create_reservation thiếu confirm)",
+      "symptom": "Luật hỏi xác nhận trước khi create_reservation trước đây chỉ nằm ở prompt.",
+      "mitigation": "Bắt buộc confirm=true trong schemas.py, tool_gate.py (CONFIRMATION_REQUIRED) và mcp_server/tools.py.",
+      "regression_eval": "evals/tool_eval.py::T-17 & T-18"
+    }
+  ]
+}

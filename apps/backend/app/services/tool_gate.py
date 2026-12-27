@@ -66,12 +66,21 @@ def check_permission(ctx: GateContext, tool_name: str, args: Any) -> PermissionD
                 ),
                 retryable=False,
             )
-        if tool_name == "cancel_reservation" and (not isinstance(args, dict) or args.get("confirm") is not True):
+        if tool_name in ("create_reservation", "cancel_reservation") and (
+            not isinstance(args, dict) or args.get("confirm") is not True
+        ):
+            verb = "tạo đơn đặt bàn" if tool_name == "create_reservation" else "hủy đơn"
+            hint = (
+                "Tóm tắt đầy đủ thông tin đặt bàn (ngày giờ, số khách, khu vực, món đặt trước, cọc/phụ thu VIP nếu có), "
+                "hỏi khách xác nhận rồi gọi lại với confirm=true."
+                if tool_name == "create_reservation"
+                else "Tóm tắt thông tin đơn cùng chính sách hoàn/bảo lưu cọc, hỏi xác nhận rồi gọi lại với confirm=true."
+            )
             return PermissionDecision(
                 decision="ask",
                 code="CONFIRMATION_REQUIRED",
-                message="Khách chưa xác nhận hủy đơn.",
-                recovery_hint="Tóm tắt thông tin đơn cùng chính sách hoàn/bảo lưu cọc, hỏi xác nhận rồi gọi lại với confirm=true.",
+                message=f"Khách chưa xác nhận {verb}.",
+                recovery_hint=hint,
                 retryable=True,
             )
     return PermissionDecision(decision="allow")

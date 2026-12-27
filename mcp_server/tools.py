@@ -190,6 +190,13 @@ def _tool_estimate_booking_cost(args: dict[str, Any]) -> ToolResult:
 
 
 def _tool_create_reservation(args: dict[str, Any]) -> ToolResult:
+    if args.get("confirm") is not True:
+        return error_payload(
+            "CONFIRMATION_REQUIRED",
+            "Khách chưa xác nhận tạo đơn đặt bàn.",
+            "Tóm tắt đầy đủ thông tin đặt bàn và cọc/phụ thu VIP (nếu có), hỏi xác nhận rồi gọi lại với confirm=true.",
+            invalid_fields={"confirm": "Phải là true sau khi khách đồng ý rõ ràng."},
+        )
     if err := _check_opening_hours(str(args["date_time"])):
         return err
     preorders, total_vnd = _enrich_preorders(args.get("preorders") or [])

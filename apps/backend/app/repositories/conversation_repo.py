@@ -284,3 +284,119 @@ def save_conversation_summary(conversation_id: str, summary: str, msg_count: int
             (summary.strip(), max(0, int(msg_count)), now_iso(), conversation_id),
         )
         conn.commit()
+
+
+def _plan_from_row(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "plan_id": row["plan_id"],
+        "conversation_id": row["conversation_id"],
+        "goal": row["goal"],
+        "status": row["status"],
+        "pause_reason": row["pause_reason"],
+        "steps": json.loads(row["steps_json"] or "[]"),
+        "artifacts": json.loads(row["artifacts_json"] or "{}"),
+        "decisions": json.loads(row["decisions_json"] or "{}"),
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def upsert_agent_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """Insert or update an execution plan checkpoint in `agent_plans`."""
+    now = str(plan.get("updated_at") or now_iso())
+    created_at = str(plan.get("created_at") or now)
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO agent_plans (
+                plan_id, conversation_id, goal, status, pause_reason,
+                steps_json, artifacts_json, decisions_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(plan_id) DO UPDATE SET
+                goal = excluded.goal,
+                status = excluded.status,
+                pause_reason = excluded.pause_reason,
+                steps_json = excluded.steps_json,
+                artifacts_json = excluded.artifacts_json,
+                decisions_json = excluded.decisions_json,
+                updated_at = excluded.updated_at
+            """,
+            (
+                str(plan["plan_id"]),
+                str(plan["conversation_id"]),
+                str(plan.get("goal") or ""),
+                str(plan.get("status") or "running"),
+                plan.get("pause_reason"),
+                json.dumps(plan.get("steps") or [], ensure_ascii=False),
+                json.dumps(plan.get("artifacts") or {}, ensure_ascii=False),
+                json.dumps(plan.get("decisions") or {}, ensure_ascii=False),
+                created_at,
+                now,
+            ),
+        )
+        conn.commit()
+    return {**plan, "created_at": created_at, "updated_at": now}
+
+
+def get_latest_agent_plan(conversation_id: str, *, status: str | None = None) -> dict[str, Any] | None:
+    """Return the latest execution plan for `conversation_id` (optionally filtered by `status`)."""
+    with connect() as conn:
+        if status is None:
+            row = conn.execute(
+                """
+                SELECT * FROM agent_plans
+                WHERE conversation_id = ?
+                ORDER BY updated_at DESC, rowid DESC
+                LIMIT 1
+                """,
+                (conversation_id,),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT * FROM agent_plans
+                WHERE conversation_id = ? AND status = ?
+                ORDER BY updated_at DESC, rowid DESC
+                LIMIT 1
+                """,
+                (conversation_id, status),
+            ).fetchone()
+    return _plan_from_row(row) if row is not None else None
+
+
+def get_agent_plan(plan_id: str) -> dict[str, Any] | None:
+    """Return a single execution plan by `plan_id`."""
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM agent_plans WHERE plan_id = ?", (plan_id,)).fetchone()
+    return _plan_from_row(row) if row is not None else None
+
+
+def list_agent_plans(conversation_id: str, limit: int = 20) -> list[dict[str, Any]]:
+    """List execution plans for `conversation_id` (newest first)."""
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM agent_plans
+            WHERE conversation_id = ?
+            ORDER BY updated_at DESC, rowid DESC
+            LIMIT ?
+            """,
+            (conversation_id, int(limit)),
+        ).fetchall()
+    return [_plan_from_row(r) for r in rows]
+
+
+def supersede_paused_plans(conversation_id: str) -> int:
+    """Mark any paused plans for `conversation_id` as `superseded` when a new unrelated turn starts."""
+    now = now_iso()
+    with connect() as conn:
+        cur = conn.execute(
+            """
+            UPDATE agent_plans
+            SET status = 'superseded', pause_reason = COALESCE(pause_reason, 'SUPERSEDED_BY_NEW_TURN'), updated_at = ?
+            WHERE conversation_id = ? AND status = 'paused'
+            """,
+            (now, conversation_id),
+        )
+        conn.commit()
+        return cur.rowcount

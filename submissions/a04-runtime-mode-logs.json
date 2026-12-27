@@ -1,0 +1,86 @@
+{
+  "suite": "a04_runtime_modes",
+  "passed": true,
+  "tool_belt": {
+    "read_count": 7,
+    "write_count": 2,
+    "read_tools": [
+      "search_restaurant_info",
+      "search_menu",
+      "check_table_availability",
+      "estimate_booking_cost",
+      "get_reservation",
+      "list_reservations",
+      "get_conversation_history"
+    ],
+    "write_tools": [
+      "create_reservation",
+      "cancel_reservation"
+    ],
+    "permission_map": {
+      "search_restaurant_info": "read",
+      "search_menu": "read",
+      "check_table_availability": "read",
+      "estimate_booking_cost": "read",
+      "create_reservation": "write",
+      "get_reservation": "read",
+      "list_reservations": "read",
+      "cancel_reservation": "write",
+      "get_conversation_history": "read"
+    },
+    "agent_skills": {
+      "menu-advisor": [
+        "dietary-menu-advisor",
+        "policy-grounding"
+      ],
+      "reservation-advisor": [
+        "reservation-guard",
+        "dietary-menu-advisor",
+        "policy-grounding"
+      ],
+      "restaurant-info-advisor": [
+        "policy-grounding"
+      ]
+    },
+    "skill_tools": {
+      "dietary-menu-advisor": [
+        "search_menu",
+        "get_conversation_history"
+      ],
+      "policy-grounding": [
+        "search_restaurant_info",
+        "get_conversation_history"
+      ],
+      "reservation-guard": [
+        "check_table_availability",
+        "estimate_booking_cost",
+        "create_reservation",
+        "get_reservation",
+        "list_reservations",
+        "cancel_reservation",
+        "get_conversation_history"
+      ]
+    }
+  },
+  "permission_checks": {
+    "readonly_agent_create_reservation": {
+      "error_code": "PERMISSION_DENIED",
+      "retryable": false,
+      "message": "Agent 'menu-advisor' chỉ có quyền đọc, không được gọi tool ghi 'create_reservation'."
+    },
+    "readonly_agent_check_availability": {
+      "is_error": false,
+      "available": true
+    },
+    "create_unconfirmed": {
+      "error_code": "CONFIRMATION_REQUIRED",
+      "retryable": true,
+      "message": "Khách chưa xác nhận tạo đơn đặt bàn."
+    },
+    "cancel_unconfirmed": {
+      "error_code": "CONFIRMATION_REQUIRED",
+      "retryable": true,
+      "message": "Khách chưa xác nhận hủy đơn."
+    }
+  }
+}

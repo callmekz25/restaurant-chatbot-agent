@@ -26,7 +26,7 @@ Không dùng cho tư vấn thực đơn chi tiết, dị ứng hay combo — ph�
    - Thu thập đủ thông tin bắt buộc: `date_time` (`YYYY-MM-DD HH:mm`), `party_size` (1–30), `area` (`quiet`, `garden`, `vip`), `customer_name`, và `phone_number`. Chỉ hỏi lại những mục còn thiếu.
    - Gợi ý khu vực phù hợp: `quiet` cho 2–6 khách, `vip` cho 6–20 khách, `garden` cho gia đình và nhóm đông.
    - Gọi `check_table_availability` (và nạp `dietary-menu-advisor` để gọi `search_menu` trước nếu có món đặt trước).
-   - Nếu khách chưa xác nhận rõ ràng, **không gọi** `create_reservation`; trả về bản tóm tắt đầy đủ để orchestrator hỏi xác nhận từ khách (kèm lưu ý cọc/phụ thu VIP nếu áp dụng).
+   - Nếu khách chưa xác nhận rõ ràng, **không gọi** `create_reservation`; trả về bản tóm tắt đầy đủ để orchestrator hỏi xác nhận từ khách (kèm lưu ý cọc/phụ thu VIP nếu áp dụng). Sau khi khách đồng ý rõ ràng, gọi `create_reservation(confirm=true)`.
 2. **Hủy đơn (`reservation-guard`):**
    - Tìm đơn trong phiên hiện tại bằng `get_reservation` hoặc `list_reservations`. Nếu có nhiều đơn `confirmed`, liệt kê ngắn gọn và hỏi khách chọn đơn nào.
    - Nếu đơn đã `cancelled`, báo lại cho khách và dừng.

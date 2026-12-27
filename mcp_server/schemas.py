@@ -170,6 +170,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "customer_name",
                 "phone_number",
                 "preorders",
+                "confirm",
                 "idempotency_key",
             ],
             "properties": {
@@ -230,6 +231,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         },
                     },
                     "description": "Danh sách món đặt trước (không bắt buộc).",
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "description": "Bắt buộc bằng true sau khi khách đã xác nhận rõ ràng thông tin đặt bàn và đặt cọc (nếu có).",
                 },
                 "idempotency_key": _IDEMPOTENCY_KEY,
             },

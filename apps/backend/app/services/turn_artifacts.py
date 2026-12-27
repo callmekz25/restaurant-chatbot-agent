@@ -19,6 +19,24 @@ class TurnArtifacts:
             return None
         return {"reservation_card": self.reservation_card}
 
+    def snapshot(self) -> dict[str, Any]:
+        """Serialize full internal state so paused plans can resume with verified artifacts."""
+        return {
+            "reservation_card": self.reservation_card,
+            "_availability": dict(self._availability),
+            "_cost": dict(self._cost),
+        }
+
+    @classmethod
+    def from_snapshot(cls, data: dict[str, Any] | None) -> "TurnArtifacts":
+        if not isinstance(data, dict):
+            return cls()
+        return cls(
+            reservation_card=data.get("reservation_card") if isinstance(data.get("reservation_card"), dict) else None,
+            _availability=dict(data.get("_availability") or {}),
+            _cost=dict(data.get("_cost") or {}),
+        )
+
 
 def collect_post_tool(tool_name: str, result: Any, artifacts: TurnArtifacts) -> None:
     """Inspect a completed MCP tool result and update verified `artifacts`."""

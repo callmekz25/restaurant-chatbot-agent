@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -83,6 +84,7 @@ class ExecutionTracer:
     def __init__(self, on_step: StepCallback | None) -> None:
         self._on_step = on_step
         self._steps: dict[str, dict[str, Any]] = {}
+        self._lock = threading.Lock()
         self.trace_id = f"tr_{uuid.uuid4().hex[:10]}"
 
     def emit(
@@ -98,28 +100,30 @@ class ExecutionTracer:
         input_data: Any = None,
         output_data: Any = None,
     ) -> str:
-        """Create or update a compact trace step and return its `step_id`."""
-        step_id = step_id or f"step_{len(self._steps) + 1:02d}"
-        step: dict[str, Any] = {
-            "step_id": step_id,
-            "type": step_type,  # agent | skill | tool | llm
-            "name": name,
-            "status": status,  # running | ok | error | blocked
-            "duration_ms": round(duration_ms, 2),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }
-        if parent_id is not None:
-            step["parent_id"] = parent_id
-        clean_u = _clean_usage(usage)
-        if clean_u is not None:
-            step["usage"] = clean_u
-        if input_data is not None:
-            step["input"] = redact_secrets(input_data)
-        if output_data is not None:
-            step["output"] = redact_secrets(output_data)
-        self._steps[step_id] = step
-        if self._on_step is not None:
-            self._on_step(step)
+        """Create or update a compact trace step and return its `step_id` (thread-safe)."""
+        with self._lock:
+            step_id = step_id or f"step_{len(self._steps) + 1:02d}"
+            step: dict[str, Any] = {
+                "step_id": step_id,
+                "type": step_type,  # agent | skill | tool | llm | plan | context
+                "name": name,
+                "status": status,  # running | ok | error | blocked
+                "duration_ms": round(duration_ms, 2),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+            if parent_id is not None:
+                step["parent_id"] = parent_id
+            clean_u = _clean_usage(usage)
+            if clean_u is not None:
+                step["usage"] = clean_u
+            if input_data is not None:
+                step["input"] = redact_secrets(input_data)
+            if output_data is not None:
+                step["output"] = redact_secrets(output_data)
+            self._steps[step_id] = step
+            callback = self._on_step
+        if callback is not None:
+            callback(step)
         return step_id
 
     def run_tool(self, tool_name: str, args: Any, *, parent_id: str | None = None) -> dict[str, Any]:
@@ -145,7 +149,9 @@ class ExecutionTracer:
         completion = 0
         total = 0
         found = False
-        for step in self._steps.values():
+        with self._lock:
+            steps_snapshot = list(self._steps.values())
+        for step in steps_snapshot:
             if step.get("type") != "llm":
                 continue
             usage = step.get("usage")
@@ -165,7 +171,8 @@ class ExecutionTracer:
         }
 
     def summary(self, stop_reason: str, model: str, total_ms: float) -> dict[str, Any]:
-        steps = list(self._steps.values())
+        with self._lock:
+            steps = list(self._steps.values())
         usage = self.total_usage()
         return {
             "trace_id": self.trace_id,

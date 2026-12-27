@@ -24,7 +24,7 @@ allowed-tools: check_table_availability estimate_booking_cost create_reservation
 3. **Chỉ thao tác trong phiên hiện tại:** tra cứu bằng `get_reservation` (khi có mã `RES-XXXXXX`) hoặc `list_reservations` (khi không có mã). Không đoán mã đơn thuộc phiên khác.
 4. **Cổng xác nhận bắt buộc trước khi ghi/hủy:**
    - **Chưa xác nhận rõ ràng:** không gọi `create_reservation` hoặc `cancel_reservation`. Tóm tắt đầy đủ thông tin đã kiểm chứng (theo mẫu trong `assets/`) kèm điều kiện đặt cọc/phụ thu/hoàn cọc và mời khách xác nhận.
-   - **Đã xác nhận rõ ràng:** mới gọi `create_reservation` hoặc `cancel_reservation(confirm=true)`.
+   - **Đã xác nhận rõ ràng:** mới gọi `create_reservation(confirm=true)` hoặc `cancel_reservation(confirm=true)`.
 5. **Chính sách cọc & VIP:** đoàn từ `8` khách hoặc phòng `vip` cần cọc `30%` (tối thiểu `500.000đ`); phụ thu phòng VIP `300.000đ/phòng` (miễn từ `3.000.000đ`); hủy trước ít nhất `4` tiếng được hoàn hoặc bảo lưu `100%` tiền cọc.
 
 ## Giới hạn vòng lặp & xử lý lỗi (Bounded feedback loops)

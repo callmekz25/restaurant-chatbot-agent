@@ -1,0 +1,133 @@
+{
+  "suite": "a02_checkpoint_resume",
+  "passed": true,
+  "cases": {
+    "pause_and_resume": {
+      "conversation_id": "conv_dc95daa746",
+      "plan_id": "plan_ad70ceb34f",
+      "run1_paused": {
+        "stop_reason": "CHECKPOINT_PAUSED",
+        "pause_reason": "HTTP_503",
+        "subagent_calls": {
+          "menu-advisor": 1,
+          "restaurant-info-advisor": 1,
+          "reservation-advisor": 0
+        },
+        "step_statuses": {
+          "s1": "done",
+          "s2": "failed",
+          "s3": "pending"
+        },
+        "trace_steps": [
+          {
+            "type": "plan",
+            "name": "plan:created",
+            "status": "ok",
+            "output": {
+              "plan_id": "plan_ad70ceb34f",
+              "status": "running",
+              "pause_reason": null,
+              "done": 0,
+              "total": 3,
+              "next_step_id": "s1",
+              "steps": [
+                {
+                  "step_id": "s1",
+                  "agent_name": "menu-advisor",
+                  "status": "pending",
+                  "done_when": "Trả về món ăn, giá tiền và thành phần/định lượng từ search_menu"
+                },
+                {
+                  "step_id": "s2",
+                  "agent_name": "restaurant-info-advisor",
+                  "status": "pending",
+                  "done_when": "Trả về thông tin/chính sách khớp từ search_restaurant_info hoặc báo chưa đủ thông tin kèm hotline"
+                },
+                {
+                  "step_id": "s3",
+                  "agent_name": "reservation-advisor",
+                  "status": "pending",
+                  "done_when": "Kiểm chứng bàn trống/chi phí/đơn từ tool; thao tác ghi chỉ thực thi khi khách đã xác nhận"
+                }
+              ]
+            }
+          },
+          {
+            "type": "plan",
+            "name": "checkpoint:paused",
+            "status": "ok",
+            "output": {
+              "plan_id": "plan_ad70ceb34f",
+              "status": "paused",
+              "pause_reason": "HTTP_503",
+              "done": 1,
+              "total": 3,
+              "next_step_id": "s2"
+            }
+          }
+        ]
+      },
+      "run2_resumed": {
+        "stop_reason": "NO_TOOL_CALL",
+        "subagent_calls": {
+          "menu-advisor": 0,
+          "restaurant-info-advisor": 1,
+          "reservation-advisor": 1
+        },
+        "skipped_steps": [
+          "s1"
+        ],
+        "resuming_steps": [
+          "s2",
+          "s3"
+        ],
+        "step_statuses": {
+          "s1": "done",
+          "s2": "done",
+          "s3": "done"
+        },
+        "final_reply": "Dạ em đã tổng hợp đủ 3 mục anh/chị yêu cầu:\n- **Món chay:** Lẩu Nấm Thảo Mộc (Chay) — 319.000đ.\n- **Chính sách cọc:** Đoàn từ 8 khách hoặc VIP cọc 30% (tối thiểu 500.000đ).\n- **Bàn VIP:** Còn trống lúc 19:00 ngày 2026-12-30 cho 10 khách.",
+        "trace_steps": [
+          {
+            "type": "plan",
+            "name": "checkpoint:resumed",
+            "status": "ok",
+            "output": {
+              "plan_id": "plan_ad70ceb34f",
+              "skipped_steps": [
+                "s1"
+              ],
+              "resuming_steps": [
+                "s2",
+                "s3"
+              ]
+            }
+          },
+          {
+            "type": "plan",
+            "name": "checkpoint:completed",
+            "status": "ok",
+            "output": {
+              "plan_id": "plan_ad70ceb34f",
+              "status": "completed",
+              "pause_reason": null,
+              "done": 3,
+              "total": 3,
+              "next_step_id": null
+            }
+          }
+        ]
+      }
+    },
+    "supersede_stale_plan": {
+      "plan_id": "plan_ecc4aeab00",
+      "old_status": "paused",
+      "new_status": "superseded"
+    },
+    "retry_synthesis_only": {
+      "plan_id": "plan_5c5bf270fa",
+      "subagent_calls_total": 1,
+      "final_stop_reason": "NO_TOOL_CALL"
+    }
+  }
+}

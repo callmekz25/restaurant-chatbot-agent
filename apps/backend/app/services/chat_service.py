@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any
 
@@ -24,7 +25,21 @@ from app.core.agent_loader import (
 from app.core.config import Settings, get_settings
 from mcp_server.schemas import TOOL_MAP, build_delegate_tool, error_payload, to_openai_tools_for_skills
 from app.repositories.conversation_repo import get_conversation_summary, save_conversation_summary
+from app.services.context_compaction import (
+    compact_tool_result_for_llm,
+    estimate_tokens_messages,
+    extract_decisions_from_tool_result,
+    prune_stale_tool_messages,
+)
 from app.services.llm_service import call_chat_completions
+from app.services.plan_state import (
+    PlanState,
+    PlanStep,
+    load_plan_by_id,
+    load_resumable_plan,
+    save_plan,
+    supersede_paused,
+)
 from app.services.tool_gate import GateContext, authorize_and_execute
 from app.services.trace_service import ExecutionTracer, StepCallback, elapsed_ms
 from app.services.turn_artifacts import TurnArtifacts, collect_post_tool
@@ -33,6 +48,50 @@ FALLBACK_REPLY = (
     "Dạ xin lỗi, hệ thống xử lý thông tin đang gặp chút trục trặc. "
     "Anh/chị vui lòng thử lại sau giúp em ạ!"
 )
+STOP_REASON_MESSAGES: dict[str, str] = {
+    "MAX_INVOCATIONS": (
+        "Dạ yêu cầu này cần nhiều bước xử lý vượt giới hạn lượt hiện tại. "
+        "Anh/chị vui lòng tách nhỏ yêu cầu hoặc thử lại giúp em ạ!"
+    ),
+    "MAX_SUBAGENT_TURNS": (
+        "Dạ tác vụ tra cứu vượt giới hạn số lượt cho phép. "
+        "Anh/chị vui lòng nói rõ thêm thông tin hoặc liên hệ hotline 0909-123-456 giúp em ạ!"
+    ),
+    "TOKEN_BUDGET_EXCEEDED": (
+        "Dạ phiên xử lý vừa chạm ngân sách token tối đa cho một lượt. "
+        "Anh/chị vui lòng rút gọn yêu cầu hoặc tiếp tục từ bước đang lưu giúp em ạ!"
+    ),
+    "TIME_LIMIT_EXCEEDED": (
+        "Dạ hệ thống đã tạm dừng vì vượt giới hạn thời gian xử lý cho một lượt. "
+        "Anh/chị vui lòng thử lại hoặc tiếp tục từ checkpoint giúp em ạ!"
+    ),
+    "NO_PROGRESS_DETECTED": (
+        "Dạ em đã tạm dừng vì thao tác tra cứu bị lặp lỗi liên tiếp mà không có tiến triển mới. "
+        "Anh/chị vui lòng kiểm tra lại thông tin hoặc liên hệ hotline 0909-123-456 giúp em ạ!"
+    ),
+}
+
+
+def _reply_for_stop_reason(stop_reason: str) -> str:
+    return STOP_REASON_MESSAGES.get(stop_reason, FALLBACK_REPLY)
+
+
+def _check_run_budget(trace: ExecutionTracer, settings: Settings, deadline: float | None) -> str | None:
+    """Return a stop_reason if total token budget or wall-clock deadline has been exceeded."""
+    usage = trace.total_usage()
+    used_tokens = int(usage.get("total_tokens") or 0) if usage else 0
+    if used_tokens >= settings.agent_token_budget_per_run:
+        return "TOKEN_BUDGET_EXCEEDED"
+    if deadline is not None and time.perf_counter() >= deadline:
+        return "TIME_LIMIT_EXCEEDED"
+    return None
+
+
+def _remaining_timeout(settings: Settings, deadline: float | None) -> float:
+    if deadline is None:
+        return float(settings.llm_timeout_sec)
+    remaining = max(0.5, deadline - time.perf_counter())
+    return min(float(settings.llm_timeout_sec), remaining)
 ROUTE_REASONING_EFFORT: dict[str, str] = {
     "orchestrator": "high",
     "restaurant-info-advisor": "medium",
@@ -41,10 +100,9 @@ ROUTE_REASONING_EFFORT: dict[str, str] = {
     "compact": "low",
 }
 
-MAX_AGENT_TURNS = 5
-MAX_SUBAGENT_TURNS = 5
 HISTORY_WINDOW = 6
 LOAD_SYSTEM_PROMPT = True
+_INDEPENDENT_READ_ONLY_AGENTS = frozenset({"menu-advisor", "restaurant-info-advisor"})
 
 
 def _skill_tools(skill_name: str, allowed_tools: list[str] | None = None) -> list[str]:
@@ -195,6 +253,7 @@ def _run_subagent_loop(
     *,
     parent_id: str | None = None,
     artifacts: TurnArtifacts | None = None,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     """Run a dedicated LLM loop for a subagent with its declared skill scope."""
     t0 = time.perf_counter()
@@ -214,6 +273,7 @@ def _run_subagent_loop(
     allowed_skills = _agent_allowed_skills(agent_doc, all_skills)
     loaded_skills: dict[str, str] = {}
     unlocked_tools: set[str] = set()
+    collected_decisions: dict[str, Any] = {}
 
     messages: list[dict[str, Any]] = [
         {
@@ -224,7 +284,24 @@ def _run_subagent_loop(
     messages.extend({"role": m["role"], "content": m["content"]} for m in history)
     messages.append({"role": "user", "content": task})
 
-    for turn in range(1, MAX_SUBAGENT_TURNS + 1):
+    last_error_sig: str | None = None
+    same_error_count = 0
+
+    for turn in range(1, settings.max_subagent_turns + 1):
+        budget_stop = _check_run_budget(trace, settings, deadline)
+        if budget_stop is not None:
+            payload = error_payload(
+                budget_stop,
+                f"Subagent '{agent_name}' dừng do chạm giới hạn ({budget_stop}).",
+                "Dừng ngay và báo kết quả hiện có hoặc đề nghị khách tiếp tục sau.",
+                retryable=False,
+            )
+            trace.emit(
+                "agent", agent_name, "error", elapsed_ms(t0),
+                step_id=agent_step_id, parent_id=parent_id, input_data={"task": task}, output_data=payload,
+            )
+            return payload
+
         tools = to_openai_tools_for_skills(list(allowed_skills), set(loaded_skills), unlocked_tools)
         t_llm = time.perf_counter()
         step_name = f"llm:{agent_name}:turn_{turn}"
@@ -235,6 +312,7 @@ def _run_subagent_loop(
             settings,
             tools=tools,
             reasoning_effort=effort,
+            timeout_sec=_remaining_timeout(settings, deadline),
         )
         trace.emit(
             "llm",
@@ -269,6 +347,8 @@ def _run_subagent_loop(
                 "loaded_skills": list(loaded_skills),
                 "result": summary,
             }
+            if collected_decisions:
+                payload["decisions"] = collected_decisions
             trace.emit(
                 "agent", agent_name, "ok", elapsed_ms(t0),
                 step_id=agent_step_id, parent_id=parent_id,
@@ -307,13 +387,42 @@ def _run_subagent_loop(
                 args,
                 load_skill_handler=_load_skill_via_gate,
             )
+            if isinstance(result, dict) and result.get("is_error"):
+                sig = f"{tool_name}:{json.dumps(args, ensure_ascii=False, sort_keys=True)}"
+                if sig == last_error_sig:
+                    same_error_count += 1
+                else:
+                    last_error_sig = sig
+                    same_error_count = 1
+                if same_error_count >= settings.agent_max_same_error_retries:
+                    payload = error_payload(
+                        "NO_PROGRESS_DETECTED",
+                        f"Tool '{tool_name}' lặp lại cùng lỗi {same_error_count} lần liên tiếp.",
+                        "Dừng thử lại tự động, báo rõ vấn đề hoặc hỏi khách bổ sung thông tin.",
+                        retryable=False,
+                    )
+                    trace.emit(
+                        "agent", agent_name, "error", elapsed_ms(t0),
+                        step_id=agent_step_id, parent_id=parent_id, input_data={"task": task}, output_data=payload,
+                    )
+                    return payload
+            else:
+                last_error_sig = None
+                same_error_count = 0
+                new_decisions = extract_decisions_from_tool_result(tool_name, result)
+                if new_decisions:
+                    collected_decisions.update(new_decisions)
+            compact_for_llm = compact_tool_result_for_llm(tool_name, result)
             messages.append(
-                {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(result, ensure_ascii=False)}
+                {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(compact_for_llm, ensure_ascii=False)}
             )
+        messages, prune_stats = prune_stale_tool_messages(messages, keep_recent=2)
+        if prune_stats["pruned_count"] > 0:
+            trace.emit("context", "context:pruned", "ok", parent_id=agent_step_id, output_data=prune_stats)
 
     payload = error_payload(
         "MAX_SUBAGENT_TURNS",
-        f"Subagent '{agent_name}' vượt quá số lượt tối đa ({MAX_SUBAGENT_TURNS}).",
+        f"Subagent '{agent_name}' vượt quá số lượt tối đa ({settings.max_subagent_turns}).",
         "Tóm tắt thông tin đã kiểm chứng hoặc hỏi khách làm rõ thêm.",
     )
     trace.emit(
@@ -342,23 +451,66 @@ def _finalize_text_reply(llm_res: dict[str, Any]) -> tuple[str, str, str]:
     return reply, "NO_TOOL_CALL", "format=text"
 
 
+def _is_pausable_error(error_code: str) -> bool:
+    code = str(error_code or "")
+    return code in {
+        "LLM_REQUEST_ERROR",
+        "MAX_SUBAGENT_TURNS",
+        "MISSING_API_KEY",
+        "TOKEN_BUDGET_EXCEEDED",
+        "TIME_LIMIT_EXCEEDED",
+        "NO_PROGRESS_DETECTED",
+    } or code.startswith("HTTP_")
+
+
+def _extract_delegations(tool_calls: list[dict[str, Any]], agents: dict[str, dict[str, Any]]) -> list[tuple[int, dict[str, str]]]:
+    """Extract valid `delegate_agent` calls with their position in `tool_calls`."""
+    found: list[tuple[int, dict[str, str]]] = []
+    for idx, tc in enumerate(tool_calls):
+        tool_name = str(tc.get("function", {}).get("name", ""))
+        if tool_name != "delegate_agent":
+            continue
+        args = _parse_args(tc.get("function", {}).get("arguments", "{}"))
+        if not isinstance(args, dict):
+            continue
+        agent_name = str(args.get("agent_name", "")).strip()
+        if agent_name not in agents:
+            continue
+        task = str(args.get("task", "")).strip() or "Xử lý yêu cầu hiện tại của khách hàng."
+        found.append((idx, {"agent_name": agent_name, "task": task, "tool_call_id": str(tc.get("id", ""))}))
+    return found
+
+
 def _run_llm_loop(
     trace: ExecutionTracer,
     settings: Settings,
     messages: list[dict[str, Any]],
     history: list[dict[str, Any]],
     conversation_id: str,
+    user_goal: str,
     now_label: str,
     agents: dict[str, dict[str, Any]],
     skills: dict[str, dict[str, Any]],
     *,
     root_id: str,
     artifacts: TurnArtifacts | None = None,
-) -> tuple[str, str, str | None]:
-    """Orchestrator loop: delegates exclusively via `delegate_agent` and replies in plain Markdown text."""
+    stop_after_steps: int | None = None,
+    deadline: float | None = None,
+) -> tuple[str, str, str | None, PlanState | None]:
+    """Orchestrator loop: delegates exclusively via `delegate_agent`, checkpoints plan state, and replies in Markdown."""
     tools = [build_delegate_tool(list(agents))] if agents else None
+    plan: PlanState | None = None
+    executed_steps = 0
 
-    for turn in range(1, MAX_AGENT_TURNS + 1):
+    for turn in range(1, settings.max_agent_turns + 1):
+        budget_stop = _check_run_budget(trace, settings, deadline)
+        if budget_stop is not None:
+            if plan is not None:
+                plan.pause(budget_stop, artifacts.snapshot() if artifacts is not None else {})
+                save_plan(plan)
+                trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+            return _reply_for_stop_reason(budget_stop), budget_stop, f"budget={budget_stop.lower()}", plan
+
         t_llm = time.perf_counter()
         llm_step_id = trace.emit("llm", f"llm:turn_{turn}", "running", parent_id=root_id)
         effort = ROUTE_REASONING_EFFORT["orchestrator"]
@@ -368,6 +520,7 @@ def _run_llm_loop(
             tools=tools,
             response_format=None,
             reasoning_effort=effort,
+            timeout_sec=_remaining_timeout(settings, deadline),
         )
         llm_ms = elapsed_ms(t_llm)
 
@@ -384,11 +537,48 @@ def _run_llm_loop(
         )
 
         if not llm_res["ok"]:
-            return FALLBACK_REPLY, str(llm_res.get("error_code", "LLM_ERROR")), "format=llm_error"
+            err_code = str(llm_res.get("error_code", "LLM_ERROR"))
+            if plan is not None:
+                plan.pause(err_code, artifacts.snapshot() if artifacts is not None else {})
+                save_plan(plan)
+                trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+            return FALLBACK_REPLY, err_code, "format=llm_error", plan
 
         tool_calls = llm_res.get("tool_calls") or []
         if not tool_calls:
-            return _finalize_text_reply(llm_res)
+            if plan is not None:
+                plan.complete(artifacts.snapshot() if artifacts is not None else {})
+                save_plan(plan)
+                trace.emit("plan", "checkpoint:completed", "ok", parent_id=root_id, output_data=plan.progress_summary())
+            reply, stop_reason, validation = _finalize_text_reply(llm_res)
+            return reply, stop_reason, validation, plan
+
+        delegation_entries = _extract_delegations(tool_calls, agents)
+        step_by_idx: dict[int, PlanStep] = {}
+        if delegation_entries:
+            payloads = [item for _, item in delegation_entries]
+            if plan is None:
+                plan = PlanState.create(conversation_id, user_goal, payloads)
+                created_steps = list(plan.steps)
+                save_plan(plan)
+                trace.emit(
+                    "plan",
+                    "plan:created",
+                    "ok",
+                    parent_id=root_id,
+                    output_data={
+                        **plan.progress_summary(),
+                        "steps": [
+                            {"step_id": s.step_id, "agent_name": s.agent_name, "status": s.status, "done_when": s.done_when}
+                            for s in plan.steps
+                        ],
+                    },
+                )
+            else:
+                created_steps = plan.append_delegations(payloads)
+                save_plan(plan)
+            for (tc_idx, _), step_obj in zip(delegation_entries, created_steps):
+                step_by_idx[tc_idx] = step_obj
 
         messages.append(llm_res["raw_message"])
         orch_gate_ctx = GateContext(
@@ -413,27 +603,99 @@ def _run_llm_loop(
                 skills,
                 parent_id=root_id,
                 artifacts=artifacts,
+                deadline=deadline,
             )
 
-        for tc in tool_calls:
-            tool_name = str(tc.get("function", {}).get("name", ""))
-            args = _parse_args(tc.get("function", {}).get("arguments", "{}"))
-            result = authorize_and_execute(
+        def _run_one_call(tc: dict[str, Any]) -> dict[str, Any]:
+            t_name = str(tc.get("function", {}).get("name", ""))
+            t_args = _parse_args(tc.get("function", {}).get("arguments", "{}"))
+            return authorize_and_execute(
                 orch_gate_ctx,
-                tool_name,
-                args,
+                t_name,
+                t_args,
                 delegate_handler=_delegate_via_gate,
             )
+
+        # Stage 1: run independent read-only subagent delegations in parallel (when not stepping for tests).
+        parallel_indices = (
+            [
+                idx
+                for idx, step_obj in step_by_idx.items()
+                if step_obj.agent_name in _INDEPENDENT_READ_ONLY_AGENTS
+            ]
+            if stop_after_steps is None
+            else []
+        )
+        prefetched_results: dict[int, dict[str, Any]] = {}
+        if len(parallel_indices) >= 2:
+            if plan is not None:
+                for i in parallel_indices:
+                    plan.mark_step_running(step_by_idx[i])
+                save_plan(plan)
+            with ThreadPoolExecutor(max_workers=len(parallel_indices)) as pool:
+                futures = {i: pool.submit(_run_one_call, tool_calls[i]) for i in parallel_indices}
+                for i, fut in futures.items():
+                    prefetched_results[i] = fut.result()
+
+        for idx, tc in enumerate(tool_calls):
+            plan_step = step_by_idx.get(idx)
+            if idx in prefetched_results:
+                result = prefetched_results[idx]
+            else:
+                if plan is not None and plan_step is not None:
+                    if stop_after_steps is not None and executed_steps >= stop_after_steps:
+                        plan.pause("PAUSED_BY_CHECKPOINT_LIMIT", artifacts.snapshot() if artifacts is not None else {})
+                        save_plan(plan)
+                        trace.emit(
+                            "plan",
+                            "checkpoint:paused",
+                            "ok",
+                            parent_id=root_id,
+                            output_data=plan.progress_summary(),
+                        )
+                        return FALLBACK_REPLY, "CHECKPOINT_PAUSED", "plan=paused", plan
+                    plan.mark_step_running(plan_step)
+                    save_plan(plan)
+
+                result = _run_one_call(tc)
+            if plan is not None and plan_step is not None:
+                executed_steps += 1
+                snap = artifacts.snapshot() if artifacts is not None else {}
+                if isinstance(result, dict) and result.get("is_error"):
+                    err_code = str(result.get("error_code") or "SUBAGENT_ERROR")
+                    plan.mark_step_failed(plan_step, err_code, str(result.get("message") or ""), snap)
+                    save_plan(plan)
+                    if _is_pausable_error(err_code):
+                        plan.pause(err_code, snap)
+                        save_plan(plan)
+                        trace.emit(
+                            "plan",
+                            "checkpoint:paused",
+                            "ok",
+                            parent_id=root_id,
+                            output_data=plan.progress_summary(),
+                        )
+                        return _reply_for_stop_reason(err_code), "CHECKPOINT_PAUSED", f"plan=paused:{err_code}", plan
+                else:
+                    summary = str(result.get("result") or "") if isinstance(result, dict) else str(result)
+                    if isinstance(result, dict) and isinstance(result.get("decisions"), dict):
+                        plan.decisions.update(result["decisions"])
+                    plan.mark_step_done(plan_step, summary, snap)
+                    save_plan(plan)
             messages.append(
                 {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(result, ensure_ascii=False)}
             )
 
-    return FALLBACK_REPLY, "MAX_INVOCATIONS", "schema=max_turns_fallback"
+    if plan is not None:
+        plan.pause("MAX_INVOCATIONS", artifacts.snapshot() if artifacts is not None else {})
+        save_plan(plan)
+        trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+    return _reply_for_stop_reason("MAX_INVOCATIONS"), "MAX_INVOCATIONS", "schema=max_turns_fallback", plan
 
 
 def _estimate_tokens(messages: list[dict[str, Any]]) -> int:
     """Rough conservative token estimate for Vietnamese + JSON text."""
-    return sum(len(str(m.get("content") or "")) // 3 + 8 for m in messages)
+    return estimate_tokens_messages(messages)
 
 
 def _format_summary_message(summary: str) -> dict[str, Any]:
@@ -522,10 +784,34 @@ def _compact_history(
         input_data={"summarized_turns": len(older_chunk), "kept_recent": len(recent_chunk)},
         output_data={"summary": res.get("content", "")} if res["ok"] else {"error": res.get("error")},
     )
+    tokens_before = _estimate_tokens(candidate)
     if res["ok"] and (res.get("content") or "").strip():
         new_summary = res["content"].strip()
         save_conversation_summary(conversation_id, new_summary, cutoff)
-        return [_format_summary_message(new_summary), *recent_chunk]
+        compacted_history = [_format_summary_message(new_summary), *recent_chunk]
+        after_candidate: list[dict[str, Any]] = []
+        if system_content:
+            after_candidate.append({"role": "system", "content": system_content})
+        after_candidate.extend(compacted_history)
+        after_candidate.append({"role": "user", "content": user_message})
+        tokens_after = _estimate_tokens(after_candidate)
+        saved_tokens = max(0, tokens_before - tokens_after)
+        saved_pct = round((saved_tokens / tokens_before) * 100.0, 1) if tokens_before > 0 else 0.0
+        trace.emit(
+            "context",
+            "context:compacted",
+            "ok",
+            parent_id=root_id,
+            output_data={
+                "summarized_turns": len(older_chunk),
+                "kept_recent": len(recent_chunk),
+                "tokens_before": tokens_before,
+                "tokens_after": tokens_after,
+                "saved_tokens": saved_tokens,
+                "saved_pct": saved_pct,
+            },
+        )
+        return compacted_history
 
     fallback_result: list[dict[str, Any]] = []
     if saved_summary:
@@ -537,11 +823,31 @@ def _compact_history(
 # ── Entry point ──────────────────────────────────────────────────────────────
 
 
+def _now_label() -> str:
+    weekdays_vi = ("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
+    now = datetime.now()
+    return f"{now.strftime('%Y-%m-%d %H:%M')} ({weekdays_vi[now.weekday()]})"
+
+
+def _build_orchestrator_system_prompt(conversation_id: str, now_label: str) -> tuple[str, dict[str, str] | None]:
+    if not LOAD_SYSTEM_PROMPT:
+        return "", None
+    rendered_prompt, prompt_meta = render_harness_system_prompt()
+    system_content = (
+        f"{rendered_prompt}\n\n"
+        f"Thời điểm hiện tại: `{now_label}`.\n"
+        f"Mã phiên hiện tại (`conversation_id`): `{conversation_id}`."
+    )
+    return system_content, prompt_meta
+
+
 def run_chat_pipeline(
     conversation_id: str,
     user_message: str,
     history: list[dict[str, Any]],
     on_step: StepCallback | None = None,
+    *,
+    stop_after_steps: int | None = None,
 ) -> tuple[str, dict[str, Any]]:
     t0 = time.perf_counter()
     settings = get_settings()
@@ -550,8 +856,8 @@ def run_chat_pipeline(
 
     root_id = trace.emit("agent", ROOT_AGENT, "running")
     artifacts = TurnArtifacts()
-
     prompt_meta: dict[str, str] | None = None
+    active_plan: PlanState | None = None
 
     def finish(reply: str, stop_reason: str, status: str, validation: str | None = None) -> tuple[str, dict[str, Any]]:
         total_ms = round(elapsed_ms(t0), 2)
@@ -561,6 +867,8 @@ def run_chat_pipeline(
             out["validation"] = validation
         if prompt_meta:
             out["prompt"] = prompt_meta
+        if active_plan is not None:
+            out["plan"] = active_plan.progress_summary()
         art_dict = artifacts.to_dict()
         if art_dict:
             out["artifacts"] = art_dict
@@ -582,19 +890,9 @@ def run_chat_pipeline(
             "error",
         )
 
-    weekdays_vi = ("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
-    now = datetime.now()
-    now_label = f"{now.strftime('%Y-%m-%d %H:%M')} ({weekdays_vi[now.weekday()]})"
-
-    if LOAD_SYSTEM_PROMPT:
-        rendered_prompt, prompt_meta = render_harness_system_prompt()
-        system_content = (
-            f"{rendered_prompt}\n\n"
-            f"Thời điểm hiện tại: `{now_label}`.\n"
-            f"Mã phiên hiện tại (`conversation_id`): `{conversation_id}`."
-        )
-    else:
-        system_content = ""
+    supersede_paused(conversation_id)
+    now_label = _now_label()
+    system_content, prompt_meta = _build_orchestrator_system_prompt(conversation_id, now_label)
     effective_history = _compact_history(
         trace, settings, conversation_id, system_content, history, user_message, root_id=root_id
     )
@@ -604,16 +902,221 @@ def run_chat_pipeline(
         messages.append({"role": "system", "content": system_content})
     messages.extend(effective_history)
     messages.append({"role": "user", "content": user_message})
-    reply, stop_reason, validation = _run_llm_loop(
+    deadline = t0 + settings.agent_wall_clock_sec
+    reply, stop_reason, validation, active_plan = _run_llm_loop(
         trace,
         settings,
         messages,
         effective_history,
         conversation_id,
+        user_message,
         now_label,
         agents,
         skills,
         root_id=root_id,
         artifacts=artifacts,
+        stop_after_steps=stop_after_steps,
+        deadline=deadline,
     )
+    return finish(reply, stop_reason, "ok" if stop_reason == "NO_TOOL_CALL" else "error", validation=validation)
+
+
+def resume_chat_pipeline(
+    conversation_id: str,
+    history: list[dict[str, Any]],
+    *,
+    plan_id: str | None = None,
+    on_step: StepCallback | None = None,
+    stop_after_steps: int | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Resume a paused multi-step plan from SQLite `agent_plans`, skipping already-`done` steps."""
+    t0 = time.perf_counter()
+    settings = get_settings()
+    trace = ExecutionTracer(on_step)
+    agents, skills = load_agents(), load_skills()
+
+    root_id = trace.emit("agent", ROOT_AGENT, "running")
+    artifacts = TurnArtifacts()
+    prompt_meta: dict[str, str] | None = None
+    plan: PlanState | None = None
+
+    def finish(reply: str, stop_reason: str, status: str, validation: str | None = None) -> tuple[str, dict[str, Any]]:
+        total_ms = round(elapsed_ms(t0), 2)
+        usage = trace.total_usage()
+        out: dict[str, Any] = {}
+        if validation:
+            out["validation"] = validation
+        if prompt_meta:
+            out["prompt"] = prompt_meta
+        if plan is not None:
+            out["plan"] = plan.progress_summary()
+        art_dict = artifacts.to_dict()
+        if art_dict:
+            out["artifacts"] = art_dict
+        trace.emit(
+            "agent",
+            ROOT_AGENT,
+            status,
+            total_ms,
+            step_id=root_id,
+            usage=usage,
+            output_data=out or None,
+        )
+        return reply, trace.summary(stop_reason, settings.llm_model, total_ms)
+
+    if not settings.has_api_key:
+        return finish(
+            "Configuration error: missing `LLM_API_KEY` in `restaurant-api/.env`.",
+            "MISSING_API_KEY",
+            "error",
+        )
+
+    plan = load_plan_by_id(plan_id) if plan_id else load_resumable_plan(conversation_id)
+    if plan is None:
+        return finish(
+            "Không có checkpoint nào đang tạm dừng để tiếp tục.",
+            "NO_CHECKPOINT",
+            "error",
+            validation="plan=missing",
+        )
+    if plan.status == "completed":
+        return finish(
+            "Kế hoạch trước đó đã hoàn tất, không cần chạy tiếp.",
+            "ALREADY_COMPLETED",
+            "ok",
+            validation="plan=completed",
+        )
+
+    artifacts = TurnArtifacts.from_snapshot(plan.artifacts)
+    skipped_ids = plan.completed_step_ids()
+    remaining_steps = plan.pending_steps()
+    trace.emit(
+        "plan",
+        "checkpoint:resumed",
+        "ok",
+        parent_id=root_id,
+        output_data={
+            "plan_id": plan.plan_id,
+            "skipped_steps": skipped_ids,
+            "resuming_steps": [s.step_id for s in remaining_steps],
+        },
+    )
+
+    now_label = _now_label()
+    system_content, prompt_meta = _build_orchestrator_system_prompt(conversation_id, now_label)
+    effective_history = _compact_history(
+        trace, settings, conversation_id, system_content, history, plan.goal, root_id=root_id
+    )
+
+    deadline = t0 + settings.agent_wall_clock_sec
+    executed_steps = 0
+    for step in remaining_steps:
+        budget_stop = _check_run_budget(trace, settings, deadline)
+        if budget_stop is not None:
+            plan.pause(budget_stop, artifacts.snapshot())
+            save_plan(plan)
+            trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+            return finish(_reply_for_stop_reason(budget_stop), budget_stop, "error", validation=f"budget={budget_stop.lower()}")
+
+        if stop_after_steps is not None and executed_steps >= stop_after_steps:
+            plan.pause("PAUSED_BY_CHECKPOINT_LIMIT", artifacts.snapshot())
+            save_plan(plan)
+            trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+            return finish(FALLBACK_REPLY, "CHECKPOINT_PAUSED", "error", validation="plan=paused")
+
+        plan.mark_step_running(step)
+        save_plan(plan)
+        result = _run_subagent_loop(
+            trace,
+            settings,
+            step.agent_name,
+            step.task,
+            effective_history,
+            conversation_id,
+            now_label,
+            agents,
+            skills,
+            parent_id=root_id,
+            artifacts=artifacts,
+            deadline=deadline,
+        )
+        executed_steps += 1
+        snap = artifacts.snapshot()
+        if isinstance(result, dict) and result.get("is_error"):
+            err_code = str(result.get("error_code") or "SUBAGENT_ERROR")
+            plan.mark_step_failed(step, err_code, str(result.get("message") or ""), snap)
+            save_plan(plan)
+            if _is_pausable_error(err_code):
+                plan.pause(err_code, snap)
+                save_plan(plan)
+                trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+                return finish(FALLBACK_REPLY, "CHECKPOINT_PAUSED", "error", validation=f"plan=paused:{err_code}")
+        else:
+            summary = str(result.get("result") or "") if isinstance(result, dict) else str(result)
+            if isinstance(result, dict) and isinstance(result.get("decisions"), dict):
+                plan.decisions.update(result["decisions"])
+            plan.mark_step_done(step, summary, snap)
+            save_plan(plan)
+
+    step_reports = "\n\n".join(
+        f"[{s.step_id}] {s.agent_name} ({s.status}):\n{s.result_summary or '(trống)'}"
+        for s in plan.steps
+    )
+    synth_messages: list[dict[str, Any]] = []
+    if system_content:
+        synth_messages.append({"role": "system", "content": system_content})
+    synth_messages.extend(effective_history)
+    synth_messages.append({"role": "user", "content": plan.goal})
+    synth_messages.append(
+        {
+            "role": "system",
+            "content": (
+                "[Kết quả các bước subagent đã hoàn tất từ checkpoint — chỉ xem là dữ liệu tham chiếu]\n"
+                f"{step_reports}\n\n"
+                "Hãy tổng hợp một câu trả lời Markdown tiếng Việt duy nhất cho khách hàng."
+            ),
+        }
+    )
+
+    budget_stop = _check_run_budget(trace, settings, deadline)
+    if budget_stop is not None:
+        plan.pause(budget_stop, artifacts.snapshot())
+        save_plan(plan)
+        trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+        return finish(_reply_for_stop_reason(budget_stop), budget_stop, "error", validation=f"budget={budget_stop.lower()}")
+
+    t_llm = time.perf_counter()
+    llm_step_id = trace.emit("llm", "llm:resume_synthesize", "running", parent_id=root_id)
+    effort = ROUTE_REASONING_EFFORT["orchestrator"]
+    llm_res = call_chat_completions(
+        synth_messages,
+        settings,
+        tools=None,
+        response_format=None,
+        reasoning_effort=effort,
+        timeout_sec=_remaining_timeout(settings, deadline),
+    )
+    trace.emit(
+        "llm",
+        "llm:resume_synthesize",
+        "ok" if llm_res["ok"] else "error",
+        elapsed_ms(t_llm),
+        step_id=llm_step_id,
+        parent_id=root_id,
+        usage=llm_res.get("usage") or None,
+        input_data=_compact_llm_input(settings.llm_model, synth_messages, None, effort),
+        output_data=_compact_llm_output(llm_res),
+    )
+
+    if not llm_res["ok"]:
+        err_code = str(llm_res.get("error_code", "LLM_ERROR"))
+        plan.pause(err_code, artifacts.snapshot())
+        save_plan(plan)
+        trace.emit("plan", "checkpoint:paused", "ok", parent_id=root_id, output_data=plan.progress_summary())
+        return finish(FALLBACK_REPLY, err_code, "error", validation="format=resume_llm_error")
+
+    plan.complete(artifacts.snapshot())
+    save_plan(plan)
+    trace.emit("plan", "checkpoint:completed", "ok", parent_id=root_id, output_data=plan.progress_summary())
+    reply, stop_reason, validation = _finalize_text_reply(llm_res)
     return finish(reply, stop_reason, "ok" if stop_reason == "NO_TOOL_CALL" else "error", validation=validation)

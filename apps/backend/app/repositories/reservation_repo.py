@@ -4,9 +4,57 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from datetime import datetime
 from typing import Any
 
 from app.repositories.db import connect, now_iso
+
+DEFAULT_SLOT_MINUTES = 120
+
+
+def _parse_dt(value: str) -> datetime | None:
+    try:
+        return datetime.strptime(value.strip(), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+
+
+def _find_booked_tables(
+    conn: sqlite3.Connection,
+    date_time: str,
+    area: str,
+    *,
+    slot_minutes: int = DEFAULT_SLOT_MINUTES,
+) -> tuple[set[str], int]:
+    """Return `(booked_table_ids, legacy_unassigned_count)` overlapping `[date_time, date_time + slot_minutes)`.
+
+    Cancelled reservations are ignored (`status = 'confirmed'`), so cancellations release tables immediately.
+    """
+    rows = conn.execute(
+        "SELECT table_id, date_time FROM reservations WHERE area = ? AND status = 'confirmed'",
+        (area,),
+    ).fetchall()
+    target_dt = _parse_dt(date_time)
+    window_sec = max(1, int(slot_minutes)) * 60
+    booked_ids: set[str] = set()
+    legacy_unassigned = 0
+    for r in rows:
+        row_dt_str = str(r["date_time"] or "")
+        if target_dt is not None:
+            row_dt = _parse_dt(row_dt_str)
+            if row_dt is not None:
+                if abs((target_dt - row_dt).total_seconds()) >= window_sec:
+                    continue
+            elif row_dt_str != date_time:
+                continue
+        elif row_dt_str != date_time:
+            continue
+
+        if r["table_id"]:
+            booked_ids.add(str(r["table_id"]))
+        else:
+            legacy_unassigned += 1
+    return booked_ids, legacy_unassigned
 
 
 def deposit_required_for(party_size: int, area: str) -> bool:
@@ -32,12 +80,7 @@ def check_availability(date_time: str, party_size: int, area: str) -> dict[str, 
                 "SELECT table_id FROM restaurant_tables WHERE area = ? AND max_guests >= ? ORDER BY table_id",
                 (a, party_size),
             ).fetchall()
-            booked_rows = conn.execute(
-                "SELECT table_id FROM reservations WHERE date_time = ? AND area = ? AND status = 'confirmed'",
-                (date_time, a),
-            ).fetchall()
-            booked_ids = {r["table_id"] for r in booked_rows if r["table_id"]}
-            legacy_unassigned = sum(1 for r in booked_rows if not r["table_id"])
+            booked_ids, legacy_unassigned = _find_booked_tables(conn, date_time, a)
             free_ids = [r["table_id"] for r in all_tables if r["table_id"] not in booked_ids]
             if legacy_unassigned > 0:
                 free_ids = free_ids[legacy_unassigned:]
@@ -82,12 +125,7 @@ def create_reservation(
             "SELECT table_id FROM restaurant_tables WHERE area = ? AND max_guests >= ? ORDER BY table_id",
             (area, party_size),
         ).fetchall()
-        booked_rows = conn.execute(
-            "SELECT table_id FROM reservations WHERE date_time = ? AND area = ? AND status = 'confirmed'",
-            (date_time, area),
-        ).fetchall()
-        booked_ids = {r["table_id"] for r in booked_rows if r["table_id"]}
-        legacy_unassigned = sum(1 for r in booked_rows if not r["table_id"])
+        booked_ids, legacy_unassigned = _find_booked_tables(conn, date_time, area)
         free_ids = [r["table_id"] for r in all_tables if r["table_id"] not in booked_ids]
         if legacy_unassigned > 0:
             free_ids = free_ids[legacy_unassigned:]

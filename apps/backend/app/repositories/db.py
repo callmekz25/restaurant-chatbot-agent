@@ -236,4 +236,26 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS agent_plans (
+                plan_id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                goal TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('running', 'paused', 'completed', 'failed', 'superseded')),
+                pause_reason TEXT,
+                steps_json TEXT NOT NULL DEFAULT '[]',
+                artifacts_json TEXT NOT NULL DEFAULT '{}',
+                decisions_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_agent_plans_conversation_updated
+            ON agent_plans(conversation_id, updated_at DESC)
+            """
+        )
         conn.commit()
