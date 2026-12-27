@@ -73,7 +73,7 @@ def _enrich_preorders(preorders: list[dict[str, Any]]) -> tuple[list[dict[str, A
     enriched: list[dict[str, Any]] = []
     total_vnd = 0
     for p in preorders:
-        qty, name, note = int(p["quantity"]), str(p["item_name"]), str(p.get("note", ""))
+        qty, name, note = int(p["quantity"]), str(p["item_name"]), str(p.get("note") or "")
         matched = rag.match_menu_item(name)
         if matched is None:
             enriched.append(
@@ -110,7 +110,8 @@ def _enrich_preorders(preorders: list[dict[str, Any]]) -> tuple[list[dict[str, A
 def _tool_search_restaurant_info(args: dict[str, Any]) -> ToolResult:
     rag = get_rag_service()
     query = str(args["query"])
-    docs = rag.search_info(query, top_k=int(args.get("top_k", 3)))
+    top_k = args.get("top_k")
+    docs = rag.search_info(query, top_k=int(3 if top_k is None else top_k))
     if not docs:
         return error_payload(
             "NOT_FOUND",
@@ -123,7 +124,8 @@ def _tool_search_restaurant_info(args: dict[str, Any]) -> ToolResult:
 def _tool_search_menu(args: dict[str, Any]) -> ToolResult:
     rag = get_rag_service()
     query = str(args["query"])
-    items = rag.search_menu(query, top_k=int(args.get("top_k", 4)))
+    top_k = args.get("top_k")
+    items = rag.search_menu(query, top_k=int(4 if top_k is None else top_k))
     if not items:
         return error_payload(
             "NOT_FOUND",
@@ -245,7 +247,8 @@ def _tool_get_conversation_history(args: dict[str, Any]) -> ToolResult:
             f"Không tìm thấy conversation_id '{conv_id}'.",
             "Dùng conversation_id của phiên hiện tại.",
         )
-    msgs = conversation_repo.get_messages(conv_id, limit=int(args.get("limit", 6)))
+    limit = args.get("limit")
+    msgs = conversation_repo.get_messages(conv_id, limit=int(6 if limit is None else limit))
     return _ok(
         conversation_id=conv_id,
         count=len(msgs),

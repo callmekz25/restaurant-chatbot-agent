@@ -5,7 +5,7 @@ interface Props {
   trace: ExecutionTrace | null;
   liveSteps: TraceStep[];
   isStreaming: boolean;
-  selectedMessageId: string | null;
+  conversationId: string | null;
 }
 
 type LogTab = 'timeline' | 'json';
@@ -22,6 +22,14 @@ const TYPE_LABELS: Record<string, string> = {
   rag: 'RAG',
   db: 'DB',
 };
+
+function formatStepName(name: string): string {
+  const llmWithAgent = name.match(/^llm:([^:]+):turn_(\d+)$/);
+  if (llmWithAgent) return `${llmWithAgent[1]} · lượt ${llmWithAgent[2]}`;
+  const llmOrch = name.match(/^llm:turn_(\d+)$/);
+  if (llmOrch) return `orchestrator · lượt ${llmOrch[1]}`;
+  return name.replace(/^(?:llm|mcp|gate):/, '');
+}
 
 function formatArgs(inp: Record<string, unknown> | null | undefined): string {
   if (!inp || typeof inp !== 'object') return '';
@@ -203,15 +211,23 @@ export const TracePanel: React.FC<Props> = ({
   trace,
   liveSteps,
   isStreaming,
-  selectedMessageId,
+  conversationId,
 }) => {
   const [activeTab, setActiveTab] = useState<LogTab>('timeline');
   const [copied, setCopied] = useState(false);
 
-  const rawSteps = useMemo(
-    () => (isStreaming ? liveSteps : (trace?.steps ?? [])),
-    [isStreaming, liveSteps, trace]
-  );
+  const rawSteps = useMemo(() => {
+    const base = trace?.steps ?? [];
+    if (!isStreaming || liveSteps.length === 0) return base;
+    const nextTurn = (trace?.turn_count ?? 0) + 1;
+    const liveNamespaced = liveSteps.map((s) => ({
+      ...s,
+      step_id: `live:${s.step_id}`,
+      parent_id: s.parent_id ? `live:${s.parent_id}` : null,
+      turn: nextTurn,
+    }));
+    return [...base, ...liveNamespaced];
+  }, [trace, isStreaming, liveSteps]);
 
   const steps = useMemo(
     () => rawSteps.filter((s) => ALLOWED_TYPES.includes(s.type)),
@@ -225,16 +241,24 @@ export const TracePanel: React.FC<Props> = ({
   }, [rawSteps]);
 
   const totalUsage = useMemo(
-    () => readUsage(trace?.usage) ?? sumLlmUsage(rawSteps),
+    () => sumLlmUsage(rawSteps) ?? readUsage(trace?.usage),
     [trace, rawSteps]
   );
 
+  const turnCount = trace?.turn_count ?? (rawSteps.length > 0 ? 1 : 0);
+
   const jsonData = useMemo(() => {
     if (isStreaming) {
-      return { status: 'streaming', steps: liveSteps };
+      return {
+        status: 'streaming',
+        conversation_id: conversationId,
+        turn_count: turnCount + (liveSteps.length > 0 ? 1 : 0),
+        step_count: rawSteps.length,
+        steps: rawSteps,
+      };
     }
     return trace ?? null;
-  }, [isStreaming, liveSteps, trace]);
+  }, [isStreaming, conversationId, turnCount, liveSteps.length, rawSteps, trace]);
 
   const jsonText = useMemo(
     () => (jsonData ? JSON.stringify(jsonData, null, 2) : ''),
@@ -270,13 +294,19 @@ export const TracePanel: React.FC<Props> = ({
             {isStreaming ? (
               <span className="trace-summary-inline">
                 <span className="live-dot" title="Đang chạy" />
-                <span>Đang chạy...</span>
+                <span>Đang chạy... ({steps.length} steps)</span>
                 {totalUsage && (
                   <span className="summary-token">{formatTokens(totalUsage)}</span>
                 )}
               </span>
-            ) : trace ? (
+            ) : trace && steps.length > 0 ? (
               <span className="trace-summary-inline">
+                {turnCount > 0 && (
+                  <>
+                    <span className="summary-steps">{turnCount} lượt</span>
+                    <span className="summary-dot">·</span>
+                  </>
+                )}
                 <span className="summary-steps">{steps.length} steps</span>
                 <span className="summary-dot">·</span>
                 <span className="summary-duration">
@@ -294,10 +324,8 @@ export const TracePanel: React.FC<Props> = ({
                   </>
                 )}
               </span>
-            ) : selectedMessageId ? (
-              `Message: ${selectedMessageId}`
             ) : (
-              'Agent · LLM · Skill · Tool'
+              'Quá trình xử lý'
             )}
           </span>
         </div>
@@ -324,30 +352,41 @@ export const TracePanel: React.FC<Props> = ({
 
       {steps.length === 0 ? (
         <div className="trace-empty">
-          <p>Gửi câu hỏi bên trái để xem realtime từng step:</p>
-          <ul>
-            <li><strong>AGENT</strong> — điều phối &amp; subagent</li>
-            <li><strong>LLM</strong> — model, effort &amp; token từng lượt</li>
-            <li><strong>SKILL</strong> — kỹ năng &amp; tool mở khóa</li>
-            <li><strong>TOOL</strong> — MCP tool DB / RAG &amp; gate</li>
-          </ul>
+          <p>Quá trình xử lý sẽ hiển thị tại đây khi bạn gửi câu hỏi.</p>
         </div>
       ) : activeTab === 'timeline' ? (
         <div className="trace-content">
           <div className="step-list">
-            {steps.map((step) => {
+            {steps.map((step, idx) => {
               const label = TYPE_LABELS[step.type] ?? step.type.toUpperCase();
               const isRootAgent = step.type === 'agent' && step.name === 'orchestrator';
-              const stepUsage = getStepUsage(step) ?? (isRootAgent ? totalUsage : null);
+              const stepUsage = getStepUsage(step) ?? (isRootAgent ? readUsage(step.usage) : null);
               const subtitle = getStepSubtitle(step, stepMap);
+              const showTurnDivider =
+                step.turn != null && (idx === 0 || steps[idx - 1].turn !== step.turn);
 
               return (
-                <div key={step.step_id} className="step-row">
+                <React.Fragment key={step.step_id}>
+                  {showTurnDivider && (
+                    <div
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        color: '#64748b',
+                        padding: idx === 0 ? '2px 2px 6px' : '12px 2px 6px',
+                        borderTop: idx === 0 ? 'none' : '1px solid #e2e8f0',
+                        marginTop: idx === 0 ? 0 : '6px',
+                      }}
+                    >
+                      Lượt {step.turn}
+                    </div>
+                  )}
+                  <div className="step-row">
                   <div className="step-main" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%' }}>
                       <span className="type-pill">{label}</span>
                       <span className="step-name" title={step.name}>
-                        {step.name}
+                        {formatStepName(step.name)}
                       </span>
                     </div>
                     {subtitle && (
@@ -367,13 +406,27 @@ export const TracePanel: React.FC<Props> = ({
                       <>
                         <div
                           className="step-metrics"
-                          style={{ fontSize: '11.5px', color: '#64748b', display: 'flex', gap: '8px', alignItems: 'center' }}
+                          style={{
+                            fontSize: '13px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'flex-end',
+                            gap: '2px',
+                            lineHeight: 1.3,
+                            fontWeight: 600,
+                          }}
                         >
-                          <span title={`Thời gian thực thi: ${formatDuration(step.duration_ms)}`}>
+                          <span
+                            style={{ color: '#16a34a' }}
+                            title={`Thời gian thực thi: ${formatDuration(step.duration_ms)}`}
+                          >
                             {formatDuration(step.duration_ms)}
                           </span>
                           {stepUsage && (
-                            <span title={usageTooltip(stepUsage)}>
+                            <span
+                              style={{ color: '#d97706' }}
+                              title={usageTooltip(stepUsage)}
+                            >
                               {formatTokens(stepUsage)}
                             </span>
                           )}
@@ -382,6 +435,7 @@ export const TracePanel: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
+                </React.Fragment>
               );
             })}
           </div>

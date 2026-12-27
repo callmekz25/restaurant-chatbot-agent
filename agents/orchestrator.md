@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Root agent that classifies customer intent and delegates work to the right subagent; does not own skills or call domain tools, only synthesizes the final response.
+description: Agent điều phối chính phân loại ý định khách hàng và giao việc cho đúng subagent; không sở hữu skill hay gọi trực tiếp tool nghiệp vụ, chỉ tổng hợp câu trả lời cuối.
 ---
 
 <role>

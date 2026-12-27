@@ -10,6 +10,8 @@ export interface TokenUsage {
 export interface TraceStep {
   step_id: string;
   parent_id?: string | null;
+  turn?: number | null;
+  trace_id?: string | null;
   type: StepType;
   name: string;
   status: StepStatus;
@@ -22,7 +24,10 @@ export interface TraceStep {
 
 export interface ExecutionTrace {
   trace_id?: string | null;
+  conversation_id?: string | null;
+  turn_count?: number | null;
   stop_reason: string;
+  model?: string;
   total_duration_ms: number;
   total_tokens?: number | null;
   usage?: TokenUsage | null;

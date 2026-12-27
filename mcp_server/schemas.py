@@ -21,16 +21,12 @@ _RESERVATION_ID = {
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "search_restaurant_info",
-        "skill": "policy-grounding",
-        "description": (
-            "Tra cứu thông tin nhà hàng trong dữ liệu RAG/SQLite: tổng quan, tóm tắt thực đơn, "
-            "bãi đậu ô tô/xe máy, khu vực ngồi (quiet, garden, vip), giờ mở cửa, địa chỉ, "
-            "chính sách đặt cọc đoàn từ 8 khách và quy định hủy/đổi bàn."
-        ),
+        "permission": "read",
+        "description": "Tra cứu thông tin và chính sách nhà hàng (giờ mở cửa, địa chỉ, hotline, bãi xe, khu ngồi, đặt cọc, giữ/hủy/đổi bàn).",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["query"],
+            "required": ["query", "top_k"],
             "properties": {
                 "query": {
                     "type": "string",
@@ -39,26 +35,22 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "description": "Từ khóa thông tin nhà hàng cần tra cứu, ví dụ 'bãi đậu ô tô' hoặc 'đặt cọc đoàn đông'.",
                 },
                 "top_k": {
-                    "type": "integer",
+                    "type": ["integer", "null"],
                     "minimum": 1,
                     "maximum": 5,
-                    "default": 3,
-                    "description": "Số kết quả tối đa trả về (từ 1 đến 5).",
+                    "description": "Số kết quả tối đa trả về (từ 1 đến 5, mặc định 3).",
                 },
             },
         },
     },
     {
         "name": "search_menu",
-        "skill": "dietary-menu-advisor",
-        "description": (
-            "Tra cứu thực đơn nhà hàng gồm giá tiền, khẩu phần, thành phần định lượng, "
-            "món chay, độ cay và các tùy chọn điều chỉnh."
-        ),
+        "permission": "read",
+        "description": "Tra cứu thực đơn gồm giá tiền, khẩu phần, thành phần định lượng, món chay, độ cay và tùy chọn điều chỉnh.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["query"],
+            "required": ["query", "top_k"],
             "properties": {
                 "query": {
                     "type": "string",
@@ -67,22 +59,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "description": "Tên món ăn hoặc từ khóa lọc thực đơn.",
                 },
                 "top_k": {
-                    "type": "integer",
+                    "type": ["integer", "null"],
                     "minimum": 1,
                     "maximum": 6,
-                    "default": 4,
-                    "description": "Số món tối đa trả về (từ 1 đến 6).",
+                    "description": "Số món tối đa trả về (từ 1 đến 6, mặc định 4).",
                 },
             },
         },
     },
     {
         "name": "check_table_availability",
-        "skill": "reservation-guard",
-        "description": (
-            "Kiểm tra bàn trống trong SQLite theo ngày giờ, số khách và khu vực ngồi "
-            "('quiet', 'garden', 'vip' hoặc 'any')."
-        ),
+        "permission": "read",
+        "description": "Kiểm tra bàn trống trong SQLite theo ngày giờ (10:00–22:30), số khách và khu vực ngồi.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -110,16 +98,12 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "estimate_booking_cost",
-        "skill": "reservation-guard",
-        "description": (
-            "Tính toán chính xác tạm tính món đặt trước, phụ thu phòng VIP (300.000đ, miễn từ 3.000.000đ), "
-            "tổng tạm tính, cờ deposit_required và số tiền đặt cọc 30% (tối thiểu 500.000đ). "
-            "Gọi trước khi hỏi khách xác nhận đặt bàn để tránh tự nhẩm sai."
-        ),
+        "permission": "read",
+        "description": "Tính tạm tính món đặt trước, phụ thu VIP (300k, miễn từ 3tr), tổng tiền và số tiền đặt cọc 30% (tối thiểu 500k).",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["party_size", "area"],
+            "required": ["party_size", "area", "preorders"],
             "properties": {
                 "party_size": {
                     "type": "integer",
@@ -133,16 +117,30 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "description": "Khu vực đặt bàn.",
                 },
                 "preorders": {
-                    "type": "array",
+                    "type": ["array", "null"],
                     "maxItems": 15,
                     "items": {
                         "type": "object",
                         "additionalProperties": False,
-                        "required": ["item_name", "quantity"],
+                        "required": ["item_name", "quantity", "note"],
                         "properties": {
-                            "item_name": {"type": "string", "minLength": 2, "maxLength": 100},
-                            "quantity": {"type": "integer", "minimum": 1, "maximum": 20},
-                            "note": {"type": "string", "maxLength": 160},
+                            "item_name": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 100,
+                                "description": "Tên món ăn trong thực đơn (2–100 ký tự).",
+                            },
+                            "quantity": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 20,
+                                "description": "Số lượng phần ăn (từ 1 đến 20).",
+                            },
+                            "note": {
+                                "type": ["string", "null"],
+                                "maxLength": 160,
+                                "description": "Ghi chú chế biến cho món (tối đa 160 ký tự, không bắt buộc).",
+                            },
                         },
                     },
                     "description": "Danh sách món đặt trước (không bắt buộc).",
@@ -152,15 +150,20 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "create_reservation",
-        "skill": "reservation-guard",
-        "description": (
-            "Tạo đơn đặt bàn mới kèm món đặt trước tùy chọn trong SQLite. "
-            "Tự tính tạm tính, kiểm tra món tồn tại và bật deposit_required khi từ 8 khách hoặc chọn phòng 'vip'."
-        ),
+        "permission": "write",
+        "description": "Tạo đơn đặt bàn mới kèm món đặt trước trong SQLite. BẮT BUỘC kiểm tra bàn trống, tính chi phí và có xác nhận của khách.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["conversation_id", "date_time", "party_size", "area", "customer_name", "phone_number"],
+            "required": [
+                "conversation_id",
+                "date_time",
+                "party_size",
+                "area",
+                "customer_name",
+                "phone_number",
+                "preorders",
+            ],
             "properties": {
                 "conversation_id": _CONVERSATION_ID,
                 "date_time": {
@@ -192,16 +195,30 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "description": "Số điện thoại liên hệ của khách, ví dụ '0909123456'.",
                 },
                 "preorders": {
-                    "type": "array",
+                    "type": ["array", "null"],
                     "maxItems": 15,
                     "items": {
                         "type": "object",
                         "additionalProperties": False,
-                        "required": ["item_name", "quantity"],
+                        "required": ["item_name", "quantity", "note"],
                         "properties": {
-                            "item_name": {"type": "string", "minLength": 2, "maxLength": 100},
-                            "quantity": {"type": "integer", "minimum": 1, "maximum": 20},
-                            "note": {"type": "string", "maxLength": 160},
+                            "item_name": {
+                                "type": "string",
+                                "minLength": 2,
+                                "maxLength": 100,
+                                "description": "Tên món ăn trong thực đơn (2–100 ký tự).",
+                            },
+                            "quantity": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 20,
+                                "description": "Số lượng phần ăn (từ 1 đến 20).",
+                            },
+                            "note": {
+                                "type": ["string", "null"],
+                                "maxLength": 160,
+                                "description": "Ghi chú chế biến cho món (tối đa 160 ký tự, không bắt buộc).",
+                            },
                         },
                     },
                     "description": "Danh sách món đặt trước (không bắt buộc).",
@@ -211,8 +228,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "get_reservation",
-        "skill": "reservation-guard",
-        "description": "Tra cứu đơn đặt bàn trong SQLite theo reservation_id thuộc phiên hội thoại hiện tại.",
+        "permission": "read",
+        "description": "Tra cứu chi tiết đơn đặt bàn trong phiên hiện tại theo mã RES-XXXXXX.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -225,11 +242,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "list_reservations",
-        "skill": "reservation-guard",
-        "description": (
-            "Liệt kê các đơn đặt bàn thuộc phiên hiện tại (mới nhất trước) kèm trạng thái "
-            "`confirmed` hoặc `cancelled`. Dùng khi khách quên mã đơn."
-        ),
+        "permission": "read",
+        "description": "Liệt kê các đơn đặt bàn trong phiên hiện tại (mới nhất trước) kèm trạng thái.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -241,15 +255,12 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "cancel_reservation",
-        "skill": "reservation-guard",
-        "description": (
-            "Hủy một đơn đang ở trạng thái `confirmed`. Chỉ gọi sau khi khách xác nhận rõ ràng "
-            "với `confirm=true`. Trả về chính sách hoàn hoặc bảo lưu tiền cọc."
-        ),
+        "permission": "write",
+        "description": "Hủy đơn đang ở trạng thái confirmed và trả chính sách hoàn/bảo lưu cọc. BẮT BUỘC khách xác nhận với confirm=true.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["conversation_id", "reservation_id", "confirm"],
+            "required": ["conversation_id", "reservation_id", "confirm", "reason"],
             "properties": {
                 "conversation_id": _CONVERSATION_ID,
                 "reservation_id": _RESERVATION_ID,
@@ -258,7 +269,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "description": "Bắt buộc bằng true sau khi khách đã xác nhận đồng ý hủy đơn.",
                 },
                 "reason": {
-                    "type": "string",
+                    "type": ["string", "null"],
                     "maxLength": 200,
                     "description": "Lý do hủy đơn do khách cung cấp (không bắt buộc).",
                 },
@@ -267,19 +278,19 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "get_conversation_history",
-        "skill": "policy-grounding",
+        "permission": "read",
         "description": "Đọc các tin nhắn gần đây của phiên hội thoại hiện tại lưu trong SQLite.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["conversation_id"],
+            "required": ["conversation_id", "limit"],
             "properties": {
                 "conversation_id": _CONVERSATION_ID,
                 "limit": {
-                    "type": "integer",
+                    "type": ["integer", "null"],
                     "minimum": 1,
                     "maximum": 20,
-                    "default": 6,
+                    "description": "Số tin nhắn gần nhất cần lấy (từ 1 đến 20, mặc định 6).",
                 },
             },
         },
@@ -287,6 +298,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
 ]
 
 TOOL_MAP: dict[str, dict[str, Any]] = {t["name"]: t for t in TOOL_DEFINITIONS}
+TOOL_PERMISSION_MAP: dict[str, str] = {t["name"]: t["permission"] for t in TOOL_DEFINITIONS}
 
 
 def error_payload(
@@ -306,8 +318,14 @@ def error_payload(
     }
 
 
+def _allows_null(schema: dict[str, Any]) -> bool:
+    t = schema.get("type")
+    return t == "null" or (isinstance(t, list) and "null" in t)
+
+
 def _validate_value(val: Any, schema: dict[str, Any], path: str, invalid: dict[str, str]) -> None:
-    expected = schema.get("type")
+    raw_type = schema.get("type")
+    expected = next((t for t in raw_type if t != "null"), None) if isinstance(raw_type, list) else raw_type
     if expected == "string":
         if not isinstance(val, str):
             invalid[path] = "Phải là chuỗi ký tự."
@@ -320,6 +338,9 @@ def _validate_value(val: Any, schema: dict[str, Any], path: str, invalid: dict[s
             invalid[path] = f"Giá trị phải thuộc {schema['enum']}."
         if "pattern" in schema and not re.match(schema["pattern"], val):
             invalid[path] = f"Không khớp định dạng `{schema['pattern']}`."
+    elif expected == "boolean":
+        if not isinstance(val, bool):
+            invalid[path] = "Phải là giá trị boolean (true/false)."
     elif expected == "integer":
         if not isinstance(val, int) or isinstance(val, bool):
             invalid[path] = "Phải là số nguyên."
@@ -348,6 +369,8 @@ def _validate_value(val: Any, schema: dict[str, Any], path: str, invalid: dict[s
                 if k not in props:
                     invalid[f"{path}.{k}"] = "Trường lạ không được schema cho phép."
         for rk in schema.get("required", []):
+            if _allows_null(props.get(rk, {})):
+                continue
             if rk not in val or val[rk] is None:
                 invalid[f"{path}.{rk}"] = "Thiếu trường bắt buộc."
         for k, v in val.items():
@@ -402,7 +425,7 @@ def _build_loader_tool(name: str, param: str, options: list[str], kind: str, fol
         "function": {
             "name": name,
             "strict": True,
-            "description": f"Nạp hướng dẫn đầy đủ của {kind} từ thư mục `{folder}/` khi cần{effect}.",
+            "description": f"Nạp hướng dẫn {kind} từ thư mục `{folder}/`{effect}.",
             "parameters": {
                 "type": "object",
                 "additionalProperties": False,
@@ -426,10 +449,7 @@ def build_delegate_tool(available_subagents: list[str]) -> dict[str, Any]:
         "function": {
             "name": "delegate_agent",
             "strict": True,
-            "description": (
-                "Giao nhiệm vụ cho một subagent chuyên trách. Subagent tự chạy vòng lặp LLM riêng, "
-                "nạp skill thuộc phạm vi của nó, gọi MCP tool và trả về kết quả đã kiểm chứng."
-            ),
+            "description": "Giao nhiệm vụ cho subagent chuyên trách kèm đầy đủ thông tin khách đã cung cấp và trạng thái xác nhận.",
             "parameters": {
                 "type": "object",
                 "additionalProperties": False,
@@ -466,10 +486,7 @@ def to_openai_tools_for_skills(
         effect = " và mở khóa các MCP tool thuộc skill đó cho lượt tiếp theo"
         tools.append(_build_loader_tool("load_skill", "skill_name", available_skills, "skill", "skills", effect))
     for t in TOOL_DEFINITIONS:
-        if allowed_tools is not None:
-            if t["name"] not in allowed_tools:
-                continue
-        elif t.get("skill") not in active_skills:
+        if allowed_tools is None or t["name"] not in allowed_tools:
             continue
         tools.append(_as_openai_tool(t))
     return tools

@@ -4,13 +4,20 @@ import { ReservationCard, extractReservationCard } from './components/Reservatio
 import { TracePanel } from './components/TracePanel';
 import { ChatMessage, Conversation, ExecutionTrace, TraceStep } from './types';
 
-const QUICK_PROMPTS = [
-  'Tối thứ 7 lúc 7h đặt bàn 4 người khu yên tĩnh, đặt trước 1 lẩu thái không cay. Quán có chỗ đậu ô tô không?',
-  'Đoàn 10 người đặt phòng VIP có cần đặt cọc không?',
-  'Gỏi cuốn có chứa đậu phộng không? Tôi bị dị ứng.',
-  'Nhà hàng có món lẩu chay nào không?',
-  'Viết cho tôi code Python sort mảng',
-];
+const getConvIdFromUrl = (): string | null => {
+  const match = /^\/c\/([a-zA-Z0-9_-]{4,64})\/?$/.exec(window.location.pathname);
+  return match ? match[1] : null;
+};
+
+const syncConvUrl = (convId: string | null, replace = false) => {
+  const target = convId ? `/c/${convId}` : '/';
+  if (window.location.pathname === target) return;
+  if (replace) {
+    window.history.replaceState(null, '', target);
+  } else {
+    window.history.pushState(null, '', target);
+  }
+};
 
 export const App: React.FC = () => {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -19,10 +26,11 @@ export const App: React.FC = () => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
-  const [selectedTrace, setSelectedTrace] = useState<ExecutionTrace | null>(null);
+  const [conversationTrace, setConversationTrace] = useState<ExecutionTrace | null>(null);
   const [liveSteps, setLiveSteps] = useState<TraceStep[]>([]);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const loadConversations = async () => {
@@ -37,36 +45,73 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    loadConversations();
+    void loadConversations();
+    const initialConvId = getConvIdFromUrl();
+    if (initialConvId) {
+      void selectConversation(initialConvId, { updateUrl: false, silentNotFound: true });
+    }
+    const handlePopState = () => {
+      const nextConvId = getConvIdFromUrl();
+      if (nextConvId) {
+        void selectConversation(nextConvId, { updateUrl: false, silentNotFound: true });
+      } else {
+        resetChatState();
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
-  const selectConversation = async (convId: string) => {
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
+
+  const resetChatState = () => {
+    setActiveConvId(null);
+    setMessages([]);
+    setConversationTrace(null);
+    setLiveSteps([]);
+    setError(null);
+  };
+
+  const selectConversation = async (
+    convId: string,
+    options?: { updateUrl?: boolean; silentNotFound?: boolean },
+  ) => {
+    const updateUrl = options?.updateUrl ?? true;
     setError(null);
     setActiveConvId(convId);
+    if (updateUrl) syncConvUrl(convId);
     try {
       const res = await fetch(`/api/v1/conversations/${convId}/messages`);
+      if (res.status === 404 && options?.silentNotFound) {
+        resetChatState();
+        syncConvUrl(null, true);
+        return;
+      }
       if (!res.ok) throw new Error('Không tải được lịch sử hội thoại');
       const data = await res.json();
       const msgs: ChatMessage[] = data.messages ?? [];
       setMessages(msgs);
-      const lastAssistant = [...msgs].reverse().find((m) => m.role === 'assistant' && m.trace);
-      setSelectedMsgId(lastAssistant?.id ?? null);
-      setSelectedTrace(lastAssistant?.trace ?? null);
+      setConversationTrace(data.conversation_trace ?? null);
+      setLiveSteps([]);
+      if (window.innerWidth <= 900) setSidebarOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi tải lịch sử');
     }
   };
 
   const handleNewChat = () => {
-    setActiveConvId(null);
-    setMessages([]);
-    setSelectedMsgId(null);
-    setSelectedTrace(null);
-    setError(null);
+    resetChatState();
+    syncConvUrl(null);
+    if (window.innerWidth <= 900) setSidebarOpen(false);
   };
 
   const handleStop = () => {
@@ -84,8 +129,6 @@ export const App: React.FC = () => {
     setError(null);
     setInput('');
     setLiveSteps([]);
-    setSelectedTrace(null);
-    setSelectedMsgId(null);
 
     const optimisticUser: ChatMessage = {
       id: `tmp_${Date.now()}`,
@@ -136,6 +179,7 @@ export const App: React.FC = () => {
 
           if (eventName === 'start') {
             setActiveConvId(payload.conversation_id);
+            syncConvUrl(payload.conversation_id, true);
           } else if (eventName === 'step') {
             const incoming = payload as TraceStep;
             setLiveSteps((prev) => {
@@ -149,13 +193,13 @@ export const App: React.FC = () => {
             });
           } else if (eventName === 'done') {
             setActiveConvId(payload.conversation_id);
+            syncConvUrl(payload.conversation_id, true);
             setMessages((prev) => [
               ...prev.filter((m) => m.id !== optimisticUser.id),
               payload.user_message,
               payload.assistant_message,
             ]);
-            setSelectedMsgId(payload.assistant_message.id);
-            setSelectedTrace(payload.trace);
+            setConversationTrace(payload.conversation_trace ?? payload.trace ?? null);
             setLiveSteps([]);
             await loadConversations();
           } else if (eventName === 'error') {
@@ -191,80 +235,124 @@ export const App: React.FC = () => {
     void sendMessage(input);
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void sendMessage(input);
+    }
+  };
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${sidebarOpen ? 'sidebar-open' : ''}`}>
+      {sidebarOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`history-sidebar ${sidebarOpen ? 'open' : ''}`}
+        aria-label="Lịch sử trò chuyện"
+        aria-hidden={!sidebarOpen}
+      >
+        <div className="sidebar-header">
+          <span className="sidebar-title">Lịch sử</span>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Đóng lịch sử"
+            title="Đóng"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <button type="button" className="sidebar-new-btn" onClick={handleNewChat}>
+          <span>+</span>
+          <span>Cuộc trò chuyện mới</span>
+        </button>
+
+        <div className="sidebar-list">
+          {conversations.length === 0 ? (
+            <div className="sidebar-empty">Chưa có cuộc trò chuyện nào</div>
+          ) : (
+            conversations.map((c) => {
+              const isActive = c.id === activeConvId;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`sidebar-item ${isActive ? 'active' : ''}`}
+                  onClick={() => void selectConversation(c.id)}
+                  title={c.title}
+                >
+                  <svg className="sidebar-item-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span className="sidebar-item-title">{c.title}</span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
       <main className="chat-pane">
         <header className="chat-header">
           <div className="brand">
+            <button
+              type="button"
+              className="icon-btn burger-btn"
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              aria-label={sidebarOpen ? 'Đóng lịch sử trò chuyện' : 'Mở lịch sử trò chuyện'}
+              aria-expanded={sidebarOpen}
+              title="Lịch sử trò chuyện"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
             <span className="brand-dot" />
             <div>
-              <h1>Đặt Bàn Nhà Hàng</h1>
-              <p>Đặt chỗ, chọn món trước &amp; theo dõi execution trace (70 / 30)</p>
+              <h1>Trợ lý Nhà Hàng</h1>
+              <p>Hỗ trợ thông tin quán, thực đơn và đặt bàn</p>
             </div>
           </div>
 
           <div className="header-actions">
-            {conversations.length > 0 && (
-              <select
-                className="history-select"
-                value={activeConvId ?? ''}
-                onChange={(e) => {
-                  if (e.target.value) void selectConversation(e.target.value);
-                }}
-                aria-label="Lịch sử hội thoại"
-              >
-                <option value="">Lịch sử ({conversations.length})</option>
-                {conversations.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
+            {!sidebarOpen && (
+              <button className="new-chat-btn" onClick={handleNewChat}>
+                + Chat mới
+              </button>
             )}
-            <button className="new-chat-btn" onClick={handleNewChat}>
-              + Chat mới
-            </button>
           </div>
         </header>
 
         <section className="chat-messages">
           {messages.length === 0 ? (
             <div className="empty-state">
-              <h2>Bạn muốn đặt bàn hay xem thực đơn?</h2>
+              <h2>Xin chào! Tôi có thể giúp gì cho bạn?</h2>
               <p>
-                Hỏi thông tin quán (bãi đậu ô tô, khu yên tĩnh, đặt cọc đoàn đông), thực đơn
-                (thành phần, dị ứng) hoặc đặt bàn + món trước. Log agent/skill/MCP tool sẽ hiện bên phải.
+                Hỏi về thông tin nhà hàng, thực đơn hoặc đặt bàn và chọn món trước.
               </p>
-              <div className="quick-grid">
-                {QUICK_PROMPTS.map((prompt) => (
-                  <button
-                    key={prompt}
-                    className="quick-btn"
-                    onClick={() => void sendMessage(prompt)}
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
             </div>
           ) : (
             messages.map((msg, idx) => {
-              const isSelected = msg.id === selectedMsgId;
               const isLatest = idx === messages.length - 1;
               const card = msg.role === 'assistant' ? extractReservationCard(msg.trace) : null;
               return (
                 <div key={msg.id} className={`msg-row ${msg.role}`}>
-                  <div
-                    className={`msg-bubble ${msg.role} ${isSelected ? 'selected-trace' : ''}`}
-                    onClick={() => {
-                      if (msg.role === 'assistant' && msg.trace) {
-                        setSelectedMsgId(msg.id);
-                        setSelectedTrace(msg.trace);
-                      }
-                    }}
-                  >
+                  <div className={`msg-bubble ${msg.role}`}>
                     <div className="msg-meta">
-                      <span>{msg.role === 'user' ? 'Bạn' : 'Nhà hàng Bot'}</span>
+                      <span>{msg.role === 'user' ? 'Bạn' : 'Trợ lý Nhà Hàng'}</span>
                     </div>
                     {msg.role === 'assistant' ? (
                       <>
@@ -308,11 +396,13 @@ export const App: React.FC = () => {
         </section>
 
         <form className="chat-composer" onSubmit={handleSubmit}>
-          <input
-            type="text"
+          <textarea
+            ref={textareaRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ví dụ: Tối thứ 7 lúc 7h đặt bàn 4 người khu yên tĩnh, đặt trước 1 lẩu thái không cay..."
+            onKeyDown={handleKeyDown}
+            placeholder="Nhập câu hỏi về thực đơn, thông tin quán hoặc đặt bàn... (Shift+Enter để xuống dòng)"
             disabled={loading}
           />
           {loading ? (
@@ -328,10 +418,10 @@ export const App: React.FC = () => {
       </main>
 
       <TracePanel
-        trace={selectedTrace}
+        trace={conversationTrace}
         liveSteps={liveSteps}
         isStreaming={loading}
-        selectedMessageId={selectedMsgId}
+        conversationId={activeConvId}
       />
     </div>
   );

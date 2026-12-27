@@ -1,6 +1,6 @@
 ---
 name: restaurant-info-advisor
-description: Answers restaurant info and policy questions including overview, opening hours, address, hotline, parking, seating areas, deposits, cancellations/changes, table holding, and pre-order policy.
+description: Giải đáp thông tin và chính sách nhà hàng gồm tổng quan, giờ mở cửa, địa chỉ, hotline, bãi đậu xe, khu vực ngồi, đặt cọc, hủy/đổi bàn, giữ bàn và đặt món trước.
 skills:
   - policy-grounding
 ---

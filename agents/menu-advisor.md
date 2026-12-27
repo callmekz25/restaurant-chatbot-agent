@@ -1,6 +1,6 @@
 ---
 name: menu-advisor
-description: Advises on the menu, recommends dishes and combos by group size, budget, and taste; checks ingredients, allergens, vegetarian options, spice levels, and special notes.
+description: Tư vấn thực đơn, gợi ý món và combo theo số khách, ngân sách và khẩu vị; kiểm tra thành phần, dị ứng, món chay, độ cay và ghi chú tùy chỉnh.
 skills:
   - dietary-menu-advisor
   - policy-grounding

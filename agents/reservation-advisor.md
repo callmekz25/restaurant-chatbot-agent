@@ -1,6 +1,6 @@
 ---
 name: reservation-advisor
-description: Handles new table bookings, availability checks, seating area selection, confirmation and deposit rules, reservation lookup, and cancellations.
+description: Phụ trách đặt bàn mới, kiểm tra bàn trống, chọn khu vực ngồi, quy định xác nhận và đặt cọc, tra cứu và hủy đơn.
 skills:
   - reservation-guard
   - dietary-menu-advisor

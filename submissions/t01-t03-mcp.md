@@ -1,0 +1,99 @@
+# Tool & MCP Evaluation Summary (T01–T03)
+
+- **Ngày chạy:** 2026-12-27
+- **Số tool:** 9 MCP tool ([schemas.py](../mcp_server/schemas.py), [tools.py](../mcp_server/tools.py)) + 2 meta-tool (`load_skill`, `delegate_agent`)
+- **MCP server:** [server.py](../mcp_server/server.py) (`stdio`, JSON-RPC 2.0) · [.mcp.json](../.mcp.json)
+- **Lệnh chạy lại:**
+  ```bash
+  .venv/bin/python evals/tool_eval.py
+  .venv/bin/python evals/tool_selection_eval.py
+  ```
+
+## 1. Bảng tổng hợp T01–T03
+
+| Mã | Kiểm tra | Nguồn dữ liệu | Kết quả |
+|---|---|---|---|
+| **T01** | Schema `strict: true`, `validate_tool_input()`, lỗi thống nhất `error_payload()` (`is_error`) | [schemas.py](../mcp_server/schemas.py), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) | 15/15 PASS |
+| **T02** | MCP `stdio` server (`initialize`, `tools/list`, `tools/call`) & config client | [server.py](../mcp_server/server.py), [.mcp.json](../.mcp.json), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) (`T-15`) | PASS |
+| **T03** | Quyền `read`/`write`, gate `allow / ask / deny`, ép `conversation_id`, lọc secret trong trace (`redact_secrets()`) | [tool_gate.py](../apps/backend/app/services/tool_gate.py), [trace_service.py](../apps/backend/app/services/trace_service.py), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) | 15/15 PASS |
+| **Chọn tool** | Trigger / non-trigger trên LLM thật | [tool-selection-results.json](../evals/tool-selection-results.json) | 8/8 PASS |
+
+## 2. Danh sách MCP Tool & Quyền (T01 & T03)
+
+Nguồn: [schemas.py](../mcp_server/schemas.py) (`TOOL_DEFINITIONS`, `TOOL_PERMISSION_MAP`)
+
+| Tool | `permission` | `required` (tất cả property; optional dùng nullable) | Ràng buộc chính |
+|---|---|---|---|
+| `search_restaurant_info` | `read` | `query`, `top_k` | `top_k`: `1..5` (nullable) |
+| `search_menu` | `read` | `query`, `top_k` | `top_k`: `1..6` (nullable) |
+| `check_table_availability` | `read` | `date_time`, `party_size`, `area` | `party_size`: `1..30`, giờ `10:00–22:30` |
+| `estimate_booking_cost` | `read` | `party_size`, `area`, `preorders` | `area`: `quiet/garden/vip`, `preorders` nullable (max 15) |
+| `create_reservation` | `write` | `conversation_id`, `date_time`, `party_size`, `area`, `customer_name`, `phone_number`, `preorders` | `allow_write=True`, ép `conversation_id` |
+| `get_reservation` | `read` | `conversation_id`, `reservation_id` | `pattern`: `^RES-[A-Z0-9]{6,12}$`, ép `conversation_id` |
+| `list_reservations` | `read` | `conversation_id` | ép `conversation_id` |
+| `cancel_reservation` | `write` | `conversation_id`, `reservation_id`, `confirm`, `reason` | `confirm=true` (`ask` nếu chưa xác nhận), `reason` nullable |
+| `get_conversation_history` | `read` | `conversation_id`, `limit` | `limit`: `1..20` (nullable), ép `conversation_id` |
+
+## 3. Chi tiết MCP Tool, Gate & Secret Redaction (T01 & T03)
+
+Nguồn: [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) (`evals/tool_eval.py`)
+
+| ID | Kind | Tool | `decision` | `error_code` | Kết quả |
+|---|---|---|---|---|---|
+| `T-01` | `mcp` | `check_table_availability` | — | `null` | PASS |
+| `T-02` | `mcp` | `check_table_availability` | — | `OUTSIDE_HOURS` | PASS |
+| `T-03` | `mcp` | `check_table_availability` | — | `OUTSIDE_HOURS` | PASS |
+| `T-04` | `mcp` | `check_table_availability` | — | `INVALID_INPUT` | PASS |
+| `T-05` | `mcp` | `check_table_availability` | — | `null` | PASS |
+| `T-06` | `gate` | `create_reservation` | `deny` | `TOOL_NOT_ALLOWED` | PASS |
+| `T-07` | `gate` | `delegate_agent` | `deny` | `NOT_FOUND` | PASS |
+| `T-08` | `gate` | `search_menu` | `deny` | `SKILL_NOT_LOADED` | PASS |
+| `T-09` | `gate` | `create_reservation` | `deny` | `TOOL_NOT_ALLOWED` | PASS |
+| `T-10` | `mcp` | `get_reservation` | — | `NOT_FOUND` | PASS |
+| `T-11` | `gate` | `cancel_reservation` | `ask` | `CONFIRMATION_REQUIRED` | PASS |
+| `T-12` | `gate` | `create_reservation` | `deny` | `PERMISSION_DENIED` | PASS |
+| `T-13` | `gate` | `search_menu` | `allow` | `null` | PASS |
+| `T-14` | `redact` | `search_restaurant_info` | — | `null` | PASS |
+| `T-15` | `stdio` | `mcp_server/server.py` | — | `INVALID_INPUT` | PASS |
+
+## 4. Log thực tế (MCP stdio & Gate)
+
+- **Gọi đúng (`check_table_availability`):**
+```json
+{"jsonrpc": "2.0", "id": 3, "result": {"isError": false, "content": [{"type": "text", "text": "{\"is_error\": false, \"date_time\": \"2026-12-30 19:00\", \"party_size\": 4, \"requested_area\": \"quiet\", \"available\": true, \"options\": [{\"area\": \"quiet\", \"display_name\": \"Khu yên tĩnh\", \"tables_available\": 3, \"table_ids\": [\"Q1\", \"Q2\", \"Q3\"], \"capacity\": 3, \"max_guests\": 6}], \"deposit_required\": false}"}]}}
+```
+
+- **Gọi lỗi (`party_size = 50`):**
+```json
+{"jsonrpc": "2.0", "id": 4, "result": {"isError": true, "content": [{"type": "text", "text": "{\"is_error\": true, \"error_code\": \"INVALID_INPUT\", \"message\": \"Tham số không hợp lệ cho tool 'check_table_availability'.\", \"invalid_fields\": {\"party_size\": \"Giá trị 50 vượt quá mức tối đa 30.\"}, \"recovery_hint\": \"Sửa đúng các trường trong invalid_fields rồi thử lại.\", \"retryable\": true}"}]}}
+```
+
+- **Gate `ask` (`T-11`) & `deny` (`T-12`):**
+```json
+{"decision": "ask", "result": {"is_error": true, "error_code": "CONFIRMATION_REQUIRED", "message": "Khách chưa xác nhận hủy đơn.", "invalid_fields": {}, "recovery_hint": "Tóm tắt thông tin đơn cùng chính sách hoàn/bảo lưu cọc, hỏi xác nhận rồi gọi lại với confirm=true.", "retryable": true}}
+```
+```json
+{"decision": "deny", "result": {"is_error": true, "error_code": "PERMISSION_DENIED", "message": "Agent 'menu-advisor' chỉ có quyền đọc, không được gọi tool ghi 'create_reservation'.", "invalid_fields": {}, "recovery_hint": "Từ chối quyền cứng (retryable=false): KHÔNG thử lại và KHÔNG giao cho subagent khác. Báo thật với khách là thao tác tạm không khả dụng và gửi hotline 0909-123-456.", "retryable": false}}
+```
+
+## 5. Chi tiết Chọn Tool / Skill (LLM thật)
+
+Nguồn: [tool-selection-results.json](../evals/tool-selection-results.json) (lần chạy `2026-12-26`)
+
+| ID | `actual_agents` | `actual_skills` | Tokens | Latency | Kết quả |
+|---|---|---|---|---|---|
+| `S-01` | `['menu-advisor']` | `['dietary-menu-advisor']` | 22,294 | 113,837 ms | PASS |
+| `S-02` | `['menu-advisor']` | `['dietary-menu-advisor']` | 27,669 | 114,643 ms | PASS |
+| `S-03` | `['restaurant-info-advisor']` | `['policy-grounding']` | 21,188 | 64,708 ms | PASS |
+| `S-04` | `['restaurant-info-advisor']` | `['policy-grounding']` | 23,054 | 133,333 ms | PASS |
+| `S-05` | `['reservation-advisor']` | `['reservation-guard']` | 27,330 | 112,937 ms | PASS |
+| `S-06` | `['reservation-advisor']` | `['reservation-guard']` | 35,987 | 105,321 ms | PASS |
+| `S-07` | `['menu-advisor', 'reservation-advisor']` | `['dietary-menu-advisor', 'reservation-guard']` | 51,273 | 170,313 ms | PASS |
+| `S-08` | `[]` | `[]` | 5,018 | 8,676 ms | PASS |
+
+## 6. Client gọi MCP server (T02)
+
+![Client gọi MCP tool create_reservation thành công và hiển thị trace đầy đủ](./t02-mcp-client-demo.png)
+
+- Phiên mẫu: `5 lượt · 49 steps`, tạo đơn **`RES-E12EEF`** — **Khu yên tĩnh**, **Mã bàn `Q1`**, trạng thái **`ĐÃ XÁC NHẬN`** qua `reservation-advisor` → `load_skill("reservation-guard")` → `create_reservation`.
+

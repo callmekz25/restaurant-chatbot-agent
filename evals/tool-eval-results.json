@@ -1,8 +1,8 @@
 {
   "suite": "tool_eval",
-  "timestamp": "2026-12-26T12:51:00.690751+00:00",
-  "total": 10,
-  "passed": 10,
+  "timestamp": "2026-12-27T06:31:30.701449+00:00",
+  "total": 15,
+  "passed": 15,
   "failed": 0,
   "pass_rate": 1.0,
   "cases": [
@@ -12,7 +12,8 @@
       "tool": "check_table_availability",
       "passed": true,
       "errors": [],
-      "error_code": null
+      "error_code": null,
+      "decision": null
     },
     {
       "id": "T-02",
@@ -20,7 +21,8 @@
       "tool": "check_table_availability",
       "passed": true,
       "errors": [],
-      "error_code": "OUTSIDE_HOURS"
+      "error_code": "OUTSIDE_HOURS",
+      "decision": null
     },
     {
       "id": "T-03",
@@ -28,7 +30,8 @@
       "tool": "check_table_availability",
       "passed": true,
       "errors": [],
-      "error_code": "OUTSIDE_HOURS"
+      "error_code": "OUTSIDE_HOURS",
+      "decision": null
     },
     {
       "id": "T-04",
@@ -36,7 +39,8 @@
       "tool": "check_table_availability",
       "passed": true,
       "errors": [],
-      "error_code": "INVALID_INPUT"
+      "error_code": "INVALID_INPUT",
+      "decision": null
     },
     {
       "id": "T-05",
@@ -44,7 +48,8 @@
       "tool": "check_table_availability",
       "passed": true,
       "errors": [],
-      "error_code": null
+      "error_code": null,
+      "decision": null
     },
     {
       "id": "T-06",
@@ -52,7 +57,8 @@
       "tool": "create_reservation",
       "passed": true,
       "errors": [],
-      "error_code": "TOOL_NOT_ALLOWED"
+      "error_code": "TOOL_NOT_ALLOWED",
+      "decision": "deny"
     },
     {
       "id": "T-07",
@@ -60,7 +66,8 @@
       "tool": "delegate_agent",
       "passed": true,
       "errors": [],
-      "error_code": "NOT_FOUND"
+      "error_code": "NOT_FOUND",
+      "decision": "deny"
     },
     {
       "id": "T-08",
@@ -68,7 +75,8 @@
       "tool": "search_menu",
       "passed": true,
       "errors": [],
-      "error_code": "SKILL_NOT_LOADED"
+      "error_code": "SKILL_NOT_LOADED",
+      "decision": "deny"
     },
     {
       "id": "T-09",
@@ -76,7 +84,8 @@
       "tool": "create_reservation",
       "passed": true,
       "errors": [],
-      "error_code": "TOOL_NOT_ALLOWED"
+      "error_code": "TOOL_NOT_ALLOWED",
+      "decision": "deny"
     },
     {
       "id": "T-10",
@@ -84,7 +93,53 @@
       "tool": "get_reservation",
       "passed": true,
       "errors": [],
-      "error_code": "NOT_FOUND"
+      "error_code": "NOT_FOUND",
+      "decision": null
+    },
+    {
+      "id": "T-11",
+      "kind": "gate",
+      "tool": "cancel_reservation",
+      "passed": true,
+      "errors": [],
+      "error_code": "CONFIRMATION_REQUIRED",
+      "decision": "ask"
+    },
+    {
+      "id": "T-12",
+      "kind": "gate",
+      "tool": "create_reservation",
+      "passed": true,
+      "errors": [],
+      "error_code": "PERMISSION_DENIED",
+      "decision": "deny"
+    },
+    {
+      "id": "T-13",
+      "kind": "gate",
+      "tool": "search_menu",
+      "passed": true,
+      "errors": [],
+      "error_code": null,
+      "decision": "allow"
+    },
+    {
+      "id": "T-14",
+      "kind": "redact",
+      "tool": "search_restaurant_info",
+      "passed": true,
+      "errors": [],
+      "error_code": null,
+      "decision": null
+    },
+    {
+      "id": "T-15",
+      "kind": "stdio",
+      "tool": "mcp_server/server.py",
+      "passed": true,
+      "errors": [],
+      "error_code": "INVALID_INPUT",
+      "decision": null
     }
   ]
 }

@@ -53,6 +53,7 @@ def _handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
             {
                 "name": t["name"],
                 "description": t["description"],
+                "permission": t["permission"],
                 "inputSchema": t["inputSchema"],
             }
             for t in TOOL_DEFINITIONS
