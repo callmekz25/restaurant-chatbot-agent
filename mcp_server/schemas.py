@@ -6,6 +6,23 @@ from typing import Any
 
 BOOKABLE_AREAS = ["quiet", "garden", "vip"]
 VALID_AREAS = [*BOOKABLE_AREAS, "any"]
+MEMORY_KEYS = [
+    "dietary_preference",
+    "spice_level",
+    "avoid_ingredients",
+    "preferred_area",
+    "preferred_party_size",
+    "favorite_items",
+    "customer_name",
+    "phone_number",
+    "gender",
+    "dining_notes",
+]
+_OWNER_ID = {
+    "type": "string",
+    "pattern": r"^[a-zA-Z0-9_-]{4,64}$",
+    "description": "Định danh người dùng (rb_owner_id); hệ thống tự ghim ở phía server để cô lập dữ liệu.",
+}
 
 _CONVERSATION_ID = {
     "type": "string",
@@ -306,6 +323,56 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": 20,
                     "description": "Số tin nhắn gần nhất cần lấy (từ 1 đến 20, mặc định 6).",
+                },
+            },
+        },
+    },
+    {
+        "name": "get_user_memory",
+        "permission": "read",
+        "description": "Đọc sở thích cá nhân hoá dài hạn của khách hàng hiện tại (kèm source và updated_at) xuyên nhiều cuộc chat.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["owner_id", "keys"],
+            "properties": {
+                "owner_id": _OWNER_ID,
+                "keys": {
+                    "type": ["array", "null"],
+                    "items": {"type": "string", "enum": MEMORY_KEYS},
+                    "description": "Danh sách khóa cần lọc (truyền null để đọc toàn bộ sở thích của khách).",
+                },
+            },
+        },
+    },
+    {
+        "name": "save_user_memory",
+        "permission": "memory",
+        "description": (
+            "Lưu hoặc cập nhật (ghi đè) sở thích cá nhân hoá dài hạn do khách nói rõ "
+            "(cấm lưu mật khẩu, token, cookie, API key hoặc dữ liệu đơn đặt bàn)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["owner_id", "key", "value", "source"],
+            "properties": {
+                "owner_id": _OWNER_ID,
+                "key": {
+                    "type": "string",
+                    "enum": MEMORY_KEYS,
+                    "description": "Khóa sở thích cố định để đảm bảo ghi đè đúng bản ghi.",
+                },
+                "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Giá trị sở thích ngắn gọn do khách cung cấp.",
+                },
+                "source": {
+                    "type": ["string", "null"],
+                    "maxLength": 100,
+                    "description": "Nguồn ghi nhận; hệ thống tự ghim theo conversation hiện tại.",
                 },
             },
         },

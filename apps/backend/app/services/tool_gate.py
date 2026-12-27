@@ -12,8 +12,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from mcp_server.schemas import TOOL_MAP, TOOL_PERMISSION_MAP, error_payload, validate_tool_input
+from app.repositories.conversation_repo import get_conversation_owner
 from app.services.trace_service import ExecutionTracer
+from mcp_server.schemas import TOOL_MAP, TOOL_PERMISSION_MAP, error_payload, validate_tool_input
+
+MEMORY_TOOL_AGENTS: frozenset[str] = frozenset({"menu-advisor", "reservation-advisor"})
+MEMORY_TOOLS: frozenset[str] = frozenset({"get_user_memory", "save_user_memory"})
 
 
 @dataclass
@@ -23,6 +27,7 @@ class GateContext:
     conversation_id: str
     trace: ExecutionTracer
     parent_id: str | None = None
+    owner_id: str | None = None
     allowed_subagents: set[str] | None = None
     allowed_skills: dict[str, dict[str, Any]] | None = None
     loaded_skills: dict[str, str] | None = None
@@ -46,7 +51,7 @@ class PermissionDecision:
 def check_permission(ctx: GateContext, tool_name: str, args: Any) -> PermissionDecision:
     """Evaluate `allow` / `ask` / `deny` for a schema-validated MCP tool using `TOOL_PERMISSION_MAP`."""
     perm = TOOL_PERMISSION_MAP.get(tool_name)
-    if perm not in {"read", "write"}:
+    if perm not in {"read", "write", "memory"}:
         return PermissionDecision(
             decision="deny",
             code="TOOL_NOT_ALLOWED",
@@ -54,6 +59,16 @@ def check_permission(ctx: GateContext, tool_name: str, args: Any) -> PermissionD
             recovery_hint="Báo khách thao tác tạm không khả dụng và gửi hotline 0909-123-456.",
             retryable=False,
         )
+    if perm == "memory":
+        if ctx.caller_name not in MEMORY_TOOL_AGENTS:
+            return PermissionDecision(
+                decision="deny",
+                code="PERMISSION_DENIED",
+                message=f"Agent '{ctx.caller_name}' không được phép cập nhật bộ nhớ cá nhân hoá '{tool_name}'.",
+                recovery_hint="Chỉ `menu-advisor` và `reservation-advisor` được cập nhật sở thích khách hàng.",
+                retryable=False,
+            )
+        return PermissionDecision(decision="allow")
     if perm == "write":
         if not ctx.allow_write:
             return PermissionDecision(
@@ -193,8 +208,10 @@ def authorize_and_execute(
             "Chỉ gọi các tool đã đăng ký và được mở khóa bởi skill.",
         )
 
+    unlocked_tools = ctx.unlocked_tools or set()
     loaded_skills = ctx.loaded_skills or {}
-    if not loaded_skills:
+    is_preunlocked_memory = tool_name in MEMORY_TOOLS and tool_name in unlocked_tools
+    if not loaded_skills and not is_preunlocked_memory:
         hint_skills = ", ".join(sorted(ctx.allowed_skills)) if ctx.allowed_skills else ""
         recovery = (
             f"Hãy gọi load_skill trước (chọn trong: {hint_skills}) rồi thử lại."
@@ -210,7 +227,6 @@ def authorize_and_execute(
             recovery,
         )
 
-    unlocked_tools = ctx.unlocked_tools or set()
     if tool_name not in unlocked_tools:
         return _deny(
             ctx,
@@ -225,10 +241,16 @@ def authorize_and_execute(
             retryable=False,
         )
 
-    # 3. Ép phạm vi phiên: luôn ghi đè `conversation_id` ở phía server.
+    # 3. Ép phạm vi phiên & người dùng: luôn ghi đè `conversation_id`, `owner_id`, `source` ở phía server.
     safe_args = dict(args) if isinstance(args, dict) else args
-    if isinstance(safe_args, dict) and "conversation_id" in spec.get("inputSchema", {}).get("properties", {}):
+    props = spec.get("inputSchema", {}).get("properties", {})
+    if isinstance(safe_args, dict) and "conversation_id" in props:
         safe_args["conversation_id"] = ctx.conversation_id
+    if isinstance(safe_args, dict) and "owner_id" in props:
+        resolved_owner = (ctx.owner_id or get_conversation_owner(ctx.conversation_id) or ctx.conversation_id).strip()
+        safe_args["owner_id"] = resolved_owner
+    if isinstance(safe_args, dict) and tool_name == "save_user_memory":
+        safe_args["source"] = f"conversation:{ctx.conversation_id}"
 
     # 4. Kiểm tra schema trước khi kiểm tra quyền đọc/ghi và thực thi handler.
     validation_err = validate_tool_input(tool_name, safe_args)

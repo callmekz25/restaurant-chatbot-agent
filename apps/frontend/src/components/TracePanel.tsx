@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExecutionTrace, StepType, TokenUsage, TraceStep } from '../types';
 
 interface Props {
@@ -215,6 +215,15 @@ export const TracePanel: React.FC<Props> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<LogTab>('timeline');
   const [copied, setCopied] = useState(false);
+  const prevConvIdRef = useRef<string | null>(conversationId);
+
+  useEffect(() => {
+    const prev = prevConvIdRef.current;
+    prevConvIdRef.current = conversationId;
+    if (conversationId === null || (prev !== null && prev !== conversationId)) {
+      setActiveTab('timeline');
+    }
+  }, [conversationId]);
 
   const rawSteps = useMemo(() => {
     const base = trace?.steps ?? [];

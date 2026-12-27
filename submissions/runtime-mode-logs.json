@@ -2,8 +2,9 @@
   "suite": "a04_runtime_modes",
   "passed": true,
   "tool_belt": {
-    "read_count": 7,
+    "read_count": 8,
     "write_count": 2,
+    "memory_count": 1,
     "read_tools": [
       "search_restaurant_info",
       "search_menu",
@@ -11,11 +12,15 @@
       "estimate_booking_cost",
       "get_reservation",
       "list_reservations",
-      "get_conversation_history"
+      "get_conversation_history",
+      "get_user_memory"
     ],
     "write_tools": [
       "create_reservation",
       "cancel_reservation"
+    ],
+    "memory_tools": [
+      "save_user_memory"
     ],
     "permission_map": {
       "search_restaurant_info": "read",
@@ -26,7 +31,9 @@
       "get_reservation": "read",
       "list_reservations": "read",
       "cancel_reservation": "write",
-      "get_conversation_history": "read"
+      "get_conversation_history": "read",
+      "get_user_memory": "read",
+      "save_user_memory": "memory"
     },
     "agent_skills": {
       "menu-advisor": [

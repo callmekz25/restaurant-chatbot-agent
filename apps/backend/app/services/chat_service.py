@@ -24,7 +24,12 @@ from app.core.agent_loader import (
 )
 from app.core.config import Settings, get_settings
 from mcp_server.schemas import TOOL_MAP, TOOL_PERMISSION_MAP, build_delegate_tool, error_payload, to_openai_tools_for_skills
-from app.repositories.conversation_repo import get_conversation_summary, save_conversation_summary
+from app.repositories.conversation_repo import (
+    get_conversation_owner,
+    get_conversation_summary,
+    save_conversation_summary,
+)
+from app.repositories.memory_repo import get_user_memories
 from app.services.context_compaction import (
     compact_tool_result_for_llm,
     estimate_tokens_messages,
@@ -41,7 +46,7 @@ from app.services.plan_state import (
     save_plan,
     supersede_paused,
 )
-from app.services.tool_gate import GateContext, authorize_and_execute
+from app.services.tool_gate import GateContext, MEMORY_TOOL_AGENTS, MEMORY_TOOLS, authorize_and_execute
 from app.services.trace_service import ExecutionTracer, StepCallback, elapsed_ms
 from app.services.turn_artifacts import TurnArtifacts, collect_post_tool
 
@@ -252,6 +257,7 @@ def _run_subagent_loop(
     agents: dict[str, dict[str, Any]],
     all_skills: dict[str, dict[str, Any]],
     *,
+    owner_id: str | None = None,
     parent_id: str | None = None,
     artifacts: TurnArtifacts | None = None,
     deadline: float | None = None,
@@ -273,7 +279,7 @@ def _run_subagent_loop(
     )
     allowed_skills = _agent_allowed_skills(agent_doc, all_skills)
     loaded_skills: dict[str, str] = {}
-    unlocked_tools: set[str] = set()
+    unlocked_tools: set[str] = set(MEMORY_TOOLS) if agent_name in MEMORY_TOOL_AGENTS else set()
     collected_decisions: dict[str, Any] = {}
 
     messages: list[dict[str, Any]] = [
@@ -365,6 +371,7 @@ def _run_subagent_loop(
             conversation_id=conversation_id,
             trace=trace,
             parent_id=agent_step_id,
+            owner_id=owner_id,
             allowed_skills=allowed_skills,
             loaded_skills=loaded_skills,
             unlocked_tools=unlocked_tools,
@@ -392,6 +399,7 @@ def _run_subagent_loop(
                 conversation_id=gate_ctx.conversation_id,
                 trace=gate_ctx.trace,
                 parent_id=gate_ctx.parent_id,
+                owner_id=gate_ctx.owner_id,
                 allowed_skills=gate_ctx.allowed_skills,
                 loaded_skills=dict(loaded_skills),
                 unlocked_tools=set(unlocked_tools),
@@ -528,6 +536,7 @@ def _run_llm_loop(
     agents: dict[str, dict[str, Any]],
     skills: dict[str, dict[str, Any]],
     *,
+    owner_id: str | None = None,
     root_id: str,
     artifacts: TurnArtifacts | None = None,
     stop_after_steps: int | None = None,
@@ -637,6 +646,7 @@ def _run_llm_loop(
                 now_label,
                 agents,
                 skills,
+                owner_id=owner_id,
                 parent_id=root_id,
                 artifacts=artifacts,
                 deadline=deadline,
@@ -750,6 +760,21 @@ def _format_decisions_message(decisions: dict[str, Any]) -> dict[str, Any]:
         "content": (
             "[Quyết định đặt bàn đã kiểm chứng từ tool — dùng đúng số liệu này, không tự bịa hoặc sửa]\n"
             f"{json.dumps(decisions, ensure_ascii=False)}"
+        ),
+    }
+
+
+def _format_user_memories_message(memories: list[dict[str, Any]]) -> dict[str, Any]:
+    lines = [
+        f"- {m['key']}: {m['value']} (nguồn: {m['source']}, cập nhật: {str(m.get('updated_at') or '')[:10]})"
+        for m in memories
+    ]
+    return {
+        "role": "system",
+        "content": (
+            "[Ngữ cảnh sở thích khách hàng — truyền vào `task` khi giao việc, ưu tiên tin nhắn hiện tại nếu có thay đổi; "
+            "trả lời tự nhiên, không nhắc cơ chế lưu trữ hay mã phiên cũ]\n"
+            + "\n".join(lines)
         ),
     }
 
@@ -901,6 +926,7 @@ def run_chat_pipeline(
     history: list[dict[str, Any]],
     on_step: StepCallback | None = None,
     *,
+    owner_id: str | None = None,
     stop_after_steps: int | None = None,
 ) -> tuple[str, dict[str, Any]]:
     t0 = time.perf_counter()
@@ -959,6 +985,11 @@ def run_chat_pipeline(
         latest_plan = load_latest_plan(conversation_id)
         if latest_plan is not None and latest_plan.decisions:
             messages.append(_format_decisions_message(latest_plan.decisions))
+    resolved_owner = (owner_id or get_conversation_owner(conversation_id) or "").strip()
+    if resolved_owner:
+        user_memories = get_user_memories(resolved_owner)
+        if user_memories:
+            messages.append(_format_user_memories_message(user_memories))
     messages.append({"role": "user", "content": user_message})
     deadline = t0 + settings.agent_wall_clock_sec
     reply, stop_reason, validation, active_plan = _run_llm_loop(
@@ -971,6 +1002,7 @@ def run_chat_pipeline(
         now_label,
         agents,
         skills,
+        owner_id=owner_id,
         root_id=root_id,
         artifacts=artifacts,
         stop_after_steps=stop_after_steps,
@@ -983,6 +1015,7 @@ def resume_chat_pipeline(
     conversation_id: str,
     history: list[dict[str, Any]],
     *,
+    owner_id: str | None = None,
     plan_id: str | None = None,
     on_step: StepCallback | None = None,
     stop_after_steps: int | None = None,
@@ -1094,6 +1127,7 @@ def resume_chat_pipeline(
             now_label,
             agents,
             skills,
+            owner_id=owner_id,
             parent_id=root_id,
             artifacts=artifacts,
             deadline=deadline,

@@ -33,6 +33,7 @@ Không dùng cho tư vấn thực đơn chi tiết, dị ứng hay combo — ph�
    - Khi chưa có xác nhận rõ ràng, **không gọi** `cancel_reservation`; trả về bản tóm tắt đơn để orchestrator hỏi lại khách.
    - Sau khi khách đồng ý rõ ràng, gọi `cancel_reservation(confirm=true)` với đúng mã đơn đã kiểm chứng.
 3. **Yêu cầu sửa đơn (chưa hỗ trợ):** tìm đơn nếu có mã, báo rõ hiện chỉ hỗ trợ đặt mới và hủy đơn, gợi ý hủy để đặt lại hoặc gọi hotline `0909-123-456`.
+4. **Bộ nhớ khách hàng:** dùng `get_user_memory` và `save_user_memory` (luôn sẵn dùng, không cần `load_skill`) cho thói quen và thông tin liên hệ bền vững khách nêu rõ (`preferred_area`, `preferred_party_size`, `customer_name`, `phone_number`, `gender`, `dining_notes`), gọi chung lượt với tool tra cứu khi có thể. Ưu tiên tin nhắn hiện tại hơn bộ nhớ cũ; chỉ xác nhận lại thông tin đã biết thay vì hỏi từ đầu, diễn đạt tự nhiên (xưng `anh`/`chị` theo `gender` nếu có) không lộ cơ chế lưu trữ nội bộ và không lưu dữ liệu đơn đặt bàn hay thông tin xác thực.
 </instructions>
 
 <constraints>

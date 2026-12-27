@@ -258,4 +258,23 @@ def init_db() -> None:
             ON agent_plans(conversation_id, updated_at DESC)
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_memories (
+                owner_id TEXT NOT NULL,
+                key TEXT NOT NULL,
+                value TEXT NOT NULL,
+                source TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (owner_id, key)
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_user_memories_owner_updated
+            ON user_memories(owner_id, updated_at DESC)
+            """
+        )
         conn.commit()

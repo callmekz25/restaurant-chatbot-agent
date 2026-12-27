@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from mcp_server.schemas import TOOL_MAP, TOOL_PERMISSION_MAP, error_payload, validate_tool_input
-from app.repositories import conversation_repo, reservation_repo
+from app.repositories import conversation_repo, memory_repo, reservation_repo
 from app.services.rag_service import get_rag_service
 
 ToolResult = dict[str, Any]
@@ -277,6 +277,33 @@ def _tool_get_conversation_history(args: dict[str, Any]) -> ToolResult:
         count=len(msgs),
         messages=[{"role": m["role"], "content": m["content"][:800]} for m in msgs],
     )
+
+
+def _tool_get_user_memory(args: dict[str, Any]) -> ToolResult:
+    owner_id = str(args["owner_id"])
+    raw_keys = args.get("keys")
+    keys = list(raw_keys) if isinstance(raw_keys, list) else None
+    items = memory_repo.get_user_memories(owner_id, keys=keys)
+    return _ok(owner_id=owner_id, count=len(items), items=items)
+
+
+def _tool_save_user_memory(args: dict[str, Any]) -> ToolResult:
+    owner_id = str(args["owner_id"])
+    key = str(args["key"])
+    value = str(args["value"])
+    source = str(args.get("source") or "chat")
+    try:
+        saved = memory_repo.upsert_user_memory(owner_id, key, value, source=source)
+    except ValueError as exc:
+        raw = str(exc)
+        code, _, msg = raw.partition(": ")
+        return error_payload(
+            code if code in {"INVALID_OWNER", "INVALID_MEMORY_KEY", "INVALID_MEMORY_VALUE", "CREDENTIAL_FORBIDDEN"} else "INVALID_INPUT",
+            msg or raw,
+            "Chỉ lưu sở thích ăn uống/đặt bàn bền vững bằng khóa cho phép; tuyệt đối không lưu mật khẩu, token, cookie hay API key.",
+            retryable=False,
+        )
+    return _ok(memory=saved)
 
 
 _HANDLERS: dict[str, Callable[[dict[str, Any]], ToolResult]] = {

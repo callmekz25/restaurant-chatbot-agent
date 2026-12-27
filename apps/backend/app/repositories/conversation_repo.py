@@ -48,6 +48,16 @@ def conversation_exists(conv_id: str, owner_id: str | None = None) -> bool:
     return row is not None
 
 
+def get_conversation_owner(conv_id: str) -> str | None:
+    """Return the cookie `owner_id` owning `conv_id`, or `None` if unset/missing."""
+    with connect() as conn:
+        row = conn.execute("SELECT owner_id FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+    if row is None:
+        return None
+    owner = row["owner_id"]
+    return str(owner).strip() if owner else None
+
+
 def update_conversation_title(conv_id: str, title: str) -> None:
     with connect() as conn:
         conn.execute("UPDATE conversations SET title = ? WHERE id = ?", (title[:60], conv_id))

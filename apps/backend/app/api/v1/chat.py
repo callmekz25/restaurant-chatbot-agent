@@ -49,7 +49,7 @@ def chat(body: ChatRequest, request: Request, response: Response) -> dict:
     if is_new:
         attach_owner_cookie(request, response, owner_id)
     conv_id, message, history, user_msg = _start_turn(body, owner_id)
-    reply, trace = run_chat_pipeline(conv_id, message, history)
+    reply, trace = run_chat_pipeline(conv_id, message, history, owner_id=owner_id)
     return _turn_payload(conv_id, user_msg, reply, trace)
 
 
@@ -69,7 +69,13 @@ async def chat_stream(body: ChatRequest, request: Request) -> StreamingResponse:
 
     def worker() -> None:
         try:
-            reply, trace = run_chat_pipeline(conv_id, message, history, on_step=lambda step: emit("step", step))
+            reply, trace = run_chat_pipeline(
+                conv_id,
+                message,
+                history,
+                owner_id=owner_id,
+                on_step=lambda step: emit("step", step),
+            )
             emit("done", _turn_payload(conv_id, user_msg, reply, trace))
         except Exception as exc:
             emit("error", {"message": f"{type(exc).__name__}: {exc}"})

@@ -1,7 +1,7 @@
 """Deterministic offline checks for A04 (Runtime Selection & Minimal Read-Only-Default Tool Belt).
 
 Verifies:
-  1. Tool belt is read-only by default (7/9 MCP tools are `read`, only 2 are `write`).
+  1. Tool belt is read-only by default (8 read / 2 write / 1 memory MCP tools).
   2. `orchestrator` can only invoke `delegate_agent`; `menu-advisor` and
      `restaurant-info-advisor` do not declare `reservation-guard` and are read-only.
   3. Write tools (`create_reservation`, `cancel_reservation`) are blocked for
@@ -60,15 +60,17 @@ def main() -> int:
 
     read_tools = [t["name"] for t in TOOL_DEFINITIONS if t["permission"] == "read"]
     write_tools = [t["name"] for t in TOOL_DEFINITIONS if t["permission"] == "write"]
-    assert len(read_tools) == 7 and len(write_tools) == 2
+    memory_tools = [t["name"] for t in TOOL_DEFINITIONS if t["permission"] == "memory"]
+    assert len(read_tools) == 8 and len(write_tools) == 2 and len(memory_tools) == 1
     assert set(write_tools) == {"create_reservation", "cancel_reservation"}
+    assert set(memory_tools) == {"save_user_memory"}
 
     agents = load_agents()
     skills = load_skills()
     assert set(agents) == {"menu-advisor", "restaurant-info-advisor", "reservation-advisor"}
     assert "reservation-guard" not in (agents["menu-advisor"]["meta"].get("skills") or [])
     assert "reservation-guard" not in (agents["restaurant-info-advisor"]["meta"].get("skills") or [])
-    print(f"[PASS] A04-1: Tool belt has {len(read_tools)} read / {len(write_tools)} write tools; only reservation-advisor declares reservation-guard")
+    print(f"[PASS] A04-1: Tool belt has {len(read_tools)} read / {len(write_tools)} write / {len(memory_tools)} memory tools; only reservation-advisor declares reservation-guard")
 
     # Read-only agent cannot write
     ro_ctx = _make_ctx(
@@ -147,8 +149,10 @@ def main() -> int:
             "tool_belt": {
                 "read_count": len(read_tools),
                 "write_count": len(write_tools),
+                "memory_count": len(memory_tools),
                 "read_tools": read_tools,
                 "write_tools": write_tools,
+                "memory_tools": memory_tools,
                 "permission_map": TOOL_PERMISSION_MAP,
                 "agent_skills": {name: doc["meta"].get("skills", []) for name, doc in agents.items()},
                 "skill_tools": {name: doc.get("allowed_tools", []) for name, doc in skills.items()},

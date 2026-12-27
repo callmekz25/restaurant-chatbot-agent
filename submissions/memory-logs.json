@@ -1,0 +1,52 @@
+{
+  "suite": "long_term_memory",
+  "passed": true,
+  "cases": {
+    "cross_conversation": {
+      "saved_in": "conv_36af76c07b",
+      "read_in": "conv_e4bb4279c3",
+      "item": {
+        "key": "spice_level",
+        "value": "không cay",
+        "source": "conversation:conv_36af76c07b",
+        "created_at": "2026-12-27T13:21:46.393446+00:00",
+        "updated_at": "2026-12-27T13:21:46.393446+00:00"
+      }
+    },
+    "upsert_no_append": {
+      "row_count": 1,
+      "updated_item": {
+        "key": "spice_level",
+        "value": "cay vừa",
+        "source": "conversation:conv_e4bb4279c3",
+        "created_at": "2026-12-27T13:21:46.393446+00:00",
+        "updated_at": "2026-12-27T13:21:46.407205+00:00"
+      }
+    },
+    "isolation_and_pinning": {
+      "owner_b_spoof_read_count": 0,
+      "owner_a_keys": [
+        "spice_level"
+      ],
+      "owner_b_keys": [
+        "preferred_area"
+      ]
+    },
+    "credential_blocking": {
+      "tested_count": 7,
+      "blocked_count": 7,
+      "error_code": "CREDENTIAL_FORBIDDEN"
+    },
+    "permissions_and_enum": {
+      "invalid_key_error": "INVALID_INPUT",
+      "info_advisor_save_memory_error": "PERMISSION_DENIED",
+      "menu_advisor_create_no_skill_error": "SKILL_NOT_LOADED",
+      "menu_advisor_create_reservation_error": "PERMISSION_DENIED"
+    },
+    "orchestrator_injection": {
+      "injected_when_present": true,
+      "placed_before_user_msg": true,
+      "skipped_when_empty": true
+    }
+  }
+}

@@ -76,7 +76,7 @@ def _run_stdio_case(case: dict[str, Any]) -> dict[str, Any]:
         errors.append("initialize missing protocolVersion or capabilities.tools")
 
     listed_tools = ((responses.get(2) or {}).get("result") or {}).get("tools") or []
-    expected_count = int(case.get("expect_tool_count", 9))
+    expected_count = int(case.get("expect_tool_count", 11))
     if len(listed_tools) != expected_count:
         errors.append(f"tools/list count={len(listed_tools)} (expected {expected_count})")
     for t in listed_tools:

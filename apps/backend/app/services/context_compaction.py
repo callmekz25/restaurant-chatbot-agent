@@ -155,12 +155,19 @@ def prune_stale_tool_messages(
     Never deletes messages so `tool_call_id` pairing stays valid.
     Returns `(new_messages, stats)`.
     """
-    tool_indices = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
-    if len(tool_indices) <= keep_recent:
-        return messages, {"pruned_count": 0, "tokens_before": estimate_tokens_messages(messages), "tokens_after": estimate_tokens_messages(messages), "saved_tokens": 0, "saved_pct": 0.0}
+    # Only count oversized tool results toward `keep_recent` so tiny results like
+    # `get_user_memory` / `save_user_memory` never evict the latest `search_menu` payload.
+    heavy_tool_indices = [
+        i
+        for i, m in enumerate(messages)
+        if m.get("role") == "tool" and len(str(m.get("content") or "")) >= min_chars_to_prune
+    ]
+    if len(heavy_tool_indices) <= keep_recent:
+        tok = estimate_tokens_messages(messages)
+        return messages, {"pruned_count": 0, "tokens_before": tok, "tokens_after": tok, "saved_tokens": 0, "saved_pct": 0.0}
 
     tokens_before = estimate_tokens_messages(messages)
-    stale_indices = set(tool_indices[: len(tool_indices) - keep_recent])
+    stale_indices = set(heavy_tool_indices[: len(heavy_tool_indices) - keep_recent])
     new_messages: list[dict[str, Any]] = []
     pruned_count = 0
 
@@ -169,9 +176,6 @@ def prune_stale_tool_messages(
             new_messages.append(msg)
             continue
         raw = str(msg.get("content") or "")
-        if len(raw) < min_chars_to_prune:
-            new_messages.append(msg)
-            continue
         try:
             parsed = json.loads(raw)
         except json.JSONDecodeError:

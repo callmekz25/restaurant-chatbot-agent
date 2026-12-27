@@ -82,15 +82,26 @@ def _test_stale_tool_pruning() -> dict[str, Any]:
         {"role": "tool", "tool_call_id": "tc_3", "content": json.dumps({"is_error": False, "available": True, "date_time": "2026-12-30 19:00"}, ensure_ascii=False)},
         {"role": "tool", "tool_call_id": "tc_4", "content": json.dumps({"is_error": False, "estimated_total_vnd": 319000, "deposit_required": False}, ensure_ascii=False)},
     ]
-    pruned_msgs, stats = prune_stale_tool_messages(messages, keep_recent=2)
-    orig_ids = [m["tool_call_id"] for m in messages if m.get("role") == "tool"]
+    # Case A: 2 heavy tool payloads followed by 2 tiny memory/status payloads must NOT be evicted.
+    no_evict_msgs, no_evict_stats = prune_stale_tool_messages(messages, keep_recent=2)
+    assert no_evict_stats["pruned_count"] == 0
+    assert "pruned" not in json.loads(no_evict_msgs[3]["content"])
+
+    # Case B: Adding 2 more heavy payloads evicts the 2 oldest heavy payloads (tc_1, tc_2) while keeping IDs valid.
+    messages_heavy = [
+        *messages,
+        {"role": "tool", "tool_call_id": "tc_5", "content": json.dumps(compact_tool_result_for_llm("search_menu", {"is_error": False, "count": 3, "items": menu_items}), ensure_ascii=False)},
+        {"role": "tool", "tool_call_id": "tc_6", "content": json.dumps({"is_error": False, "skill": "policy-grounding", "unlocked_tools": ["search_restaurant_info"], "instructions": long_skill_body}, ensure_ascii=False)},
+    ]
+    pruned_msgs, stats = prune_stale_tool_messages(messages_heavy, keep_recent=2)
+    orig_ids = [m["tool_call_id"] for m in messages_heavy if m.get("role") == "tool"]
     new_ids = [m["tool_call_id"] for m in pruned_msgs if m.get("role") == "tool"]
     assert orig_ids == new_ids, "tool_call_id pairing must be preserved!"
     assert stats["pruned_count"] == 2
     assert stats["tokens_after"] < stats["tokens_before"]
     tc2 = json.loads(pruned_msgs[3]["content"])
     assert tc2["pruned"] is True and len(tc2["items_summary"]) == 3
-    print(f"[PASS] A05-2: stale tool pruning {stats['tokens_before']} -> {stats['tokens_after']} tokens (-{stats['saved_pct']}%), IDs preserved")
+    print(f"[PASS] A05-2: stale tool pruning {stats['tokens_before']} -> {stats['tokens_after']} tokens (-{stats['saved_pct']}%), IDs preserved & tiny tools never evict search results")
     return stats
 
 
