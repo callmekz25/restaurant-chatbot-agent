@@ -1,25 +1,35 @@
-# Agent Loop & Limits (A01)
+# Agent Loop, Limits, Retries & Budgets (A01, AG 02, O02)
 
 - **Ngày chạy:** 2026-12-27
-- **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py), [config.py](../apps/backend/app/core/config.py), [llm_service.py](../apps/backend/app/services/llm_service.py), [trace_service.py](../apps/backend/app/services/trace_service.py), [.env.example](../.env.example)
-- **Eval & log:** [test_loop_limits.py](../evals/test_loop_limits.py) · [loop-limit-logs.json](./loop-limit-logs.json)
+- **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py), [config.py](../apps/backend/app/core/config.py), [llm_service.py](../apps/backend/app/services/llm_service.py), [tool_gate.py](../apps/backend/app/services/tool_gate.py), [trace_service.py](../apps/backend/app/services/trace_service.py), [.env.example](../.env.example)
+- **Eval & log:** [test_loop_limits.py](../evals/test_loop_limits.py) · [loop-limit-logs.json](./loop-limit-logs.json) · [subagent-logs.json](./subagent-logs.json) (`HTTP_503` / `HTTP_400`) · [tool-eval-results.json](../evals/tool-eval-results.json) (`T-16` idempotency)
 - **Lệnh chạy lại:**
   ```bash
   .venv/bin/python evals/test_loop_limits.py --export
+  .venv/bin/python evals/test_parallel_subagents.py --export
   ```
 
-## 1. Cấu hình giới hạn
+## 1. Tất cả điểm dừng trong code (`A01`, `AG 02`)
 
 Nguồn: [config.py](../apps/backend/app/core/config.py), [chat_service.py](../apps/backend/app/services/chat_service.py), [llm_service.py](../apps/backend/app/services/llm_service.py)
 
-| Tham số / Env | Giá trị mặc định | `stop_reason` / `pause_reason` |
+| Điểm dừng / Tham số env | Giá trị mặc định | `stop_reason` / `pause_reason` |
 |---|---|---|
+| Dừng tự nhiên | không còn `tool_calls` | `NO_TOOL_CALL` |
 | `MAX_AGENT_TURNS` | `5` | `MAX_INVOCATIONS` |
 | `MAX_SUBAGENT_TURNS` | `5` | `CHECKPOINT_PAUSED` (`MAX_SUBAGENT_TURNS`) |
 | `AGENT_TOKEN_BUDGET_PER_RUN` | `80000` | `TOKEN_BUDGET_EXCEEDED` |
 | `AGENT_WALL_CLOCK_SEC` | `240.0` | `TIME_LIMIT_EXCEEDED` |
 | `AGENT_MAX_SAME_ERROR_RETRIES` | `3` | `CHECKPOINT_PAUSED` (`NO_PROGRESS_DETECTED`) |
+| Escalate người dùng (HITL) | `confirm=false` ở tool ghi | `CONFIRMATION_REQUIRED` (`ask`) |
 | `LLM_MAX_RETRIES` (SDK `max_retries=0`) | `2` | `HTTP_*` / `LLM_REQUEST_ERROR` |
+
+## 2. Phân loại lỗi & chống lặp tác dụng phụ (`O02`)
+
+- **Lỗi tạm thời (retry có backoff):** HTTP `429`, `500`, `502`, `503`, `504`, `APITimeoutError`, `APIConnectionError` — retry tường minh trong `llm_service.py` (tối đa `LLM_MAX_RETRIES=2`, kiểm tra deadline còn lại; OpenAI SDK đặt `max_retries=0` để tránh retry ngầm vượt wall-clock).
+- **Lỗi vĩnh viễn (fail-fast):** HTTP `4xx` khác `429` và lỗi quyền `TOOL_NOT_ALLOWED` / `PERMISSION_DENIED` (`retryable=false`).
+- **Chống lặp tác dụng phụ:** `create_reservation` và `cancel_reservation` hỗ trợ `idempotency_key` lưu trong bảng SQLite `idempotency_keys` (`T-16`).
+- **Khi hết ngân sách:** trả thông điệp `STOP_REASON_MESSAGES` rõ ràng kèm `stop_reason` và lưu checkpoint `CHECKPOINT_PAUSED` (nếu đã tạo plan).
 
 ## 2. Kết quả kiểm thử (6/6 PASS)
 

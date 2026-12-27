@@ -63,6 +63,22 @@
       "symptom": "Luật hỏi xác nhận trước khi create_reservation trước đây chỉ nằm ở prompt.",
       "mitigation": "Bắt buộc confirm=true trong schemas.py, tool_gate.py (CONFIRMATION_REQUIRED) và mcp_server/tools.py.",
       "regression_eval": "evals/tool_eval.py::T-17 & T-18"
+    },
+    {
+      "id": "FM-08",
+      "code": "PRUNING_EVICTED_SEARCH",
+      "source_run": "conv_ae8e84bda7 (online)",
+      "symptom": "2 lệnh save_user_memory nhỏ (< 400 ký tự) chiếm chỗ keep_recent=2 và đẩy mất kết quả search_menu mới nhất khiến model gọi lại và chạm MAX_SUBAGENT_TURNS=5.",
+      "mitigation": "Chỉ đếm tool result nặng (>= 400 ký tự) vào heavy_tool_indices trong prune_stale_tool_messages().",
+      "regression_eval": "evals/test_context_memory.py::A05-2"
+    },
+    {
+      "id": "FM-09",
+      "code": "MEMORY_LOST_IN_MIDDLE",
+      "source_run": "conv_48bc61c544, conv_75d59cc632 (online)",
+      "symptom": "get_user_memory nhỏ bị chìm dưới nhiều kết quả search_menu lớn và bị task mặc định 'khách chưa cung cấp khẩu vị' của orchestrator lấn át.",
+      "mitigation": "Chèn ngữ cảnh sở thích khách hàng ngay trước tin nhắn user trong run_chat_pipeline() của orchestrator (0 token khi user mới chưa có memory).",
+      "regression_eval": "evals/test_long_term_memory.py::MEM-6"
     }
   ]
 }

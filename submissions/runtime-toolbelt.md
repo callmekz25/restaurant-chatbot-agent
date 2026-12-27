@@ -1,16 +1,23 @@
-# Agent Runtime & Tool Belt (A04)
+# Agent Runtime, Autonomy & Tool Belt (A04, AG 01)
 
 - **Ngày chạy:** 2026-12-27
 - **Runtime:** Tự viết Python loop — [chat_service.py](../apps/backend/app/services/chat_service.py), [config.py](../apps/backend/app/core/config.py), [tool_gate.py](../apps/backend/app/services/tool_gate.py), [agent_loader.py](../apps/backend/app/core/agent_loader.py)
 - **Tool schema:** [schemas.py](../mcp_server/schemas.py) (`11` MCP tool + `2` meta-tool), [tools.py](../mcp_server/tools.py)
-- **Lý do chọn tự viết loop:** kiểm soát trực tiếp 1 cổng `tool_gate.py`, gắn thẳng budget A01, SQLite checkpoint A02, compaction A05, trace SSE/SQLite.
 - **Eval & log:** [test_runtime_modes.py](../evals/test_runtime_modes.py) · [runtime-mode-logs.json](./runtime-mode-logs.json)
 - **Lệnh chạy lại:**
   ```bash
   .venv/bin/python evals/test_runtime_modes.py --export
   ```
 
-## 1. Danh sách tool & phân quyền
+## 1. Mức tự chủ & lý do chọn Agent (`AG 01`)
+
+- **Autonomy level:** **L2 — Bounded tool-use agent có HITL gate** (không chạy nền tự động L3/L4).
+  - Tự chủ thực thi các thao tác chỉ đọc và cập nhật sở thích cá nhân không phá hủy (`read` + `memory`).
+  - Mọi thao tác ghi đơn đặt bàn (`create_reservation`, `cancel_reservation`) bắt buộc dừng chờ người dùng xác nhận rõ ràng (`confirm=true`, `CONFIRMATION_REQUIRED`).
+- **Vì sao dùng agent thay vì fixed workflow:** câu hỏi khách hàng tự do và đa ý định (vừa hỏi món chay, vừa hỏi bãi xe, vừa đặt bàn kèm món trước, đổi ý giữa chừng hoặc cung cấp thiếu thông tin), cần tự quyết định tool nào cần gọi, tự sửa tham số khi lỗi và kết hợp sở thích cá nhân. Workflow cố định sẽ vỡ nhánh khi thứ tự thông tin thay đổi.
+- **Lý do tự viết Python loop:** kiểm soát trực tiếp 1 cổng `tool_gate.py`, gắn thẳng budget A01, checkpoint SQLite A02, compaction A05, evaluator O03 và trace SSE/SQLite.
+
+## 2. Danh sách tool & phân quyền
 
 Nguồn: [schemas.py](../mcp_server/schemas.py), [runtime-mode-logs.json](./runtime-mode-logs.json) (`8` read / `2` write / `1` memory)
 

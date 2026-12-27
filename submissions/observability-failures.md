@@ -17,8 +17,10 @@ Nguồn: [failure-taxonomy.json](./failure-taxonomy.json)
 | `FM-05` | `TOKEN_BUDGET_NEAR_LIMIT` | `E2E-06_t1` (`38,267/40,000`) | Nén & prune A05, nâng budget `80,000` | [test_context_memory.py](../evals/test_context_memory.py), [test_loop_limits.py](../evals/test_loop_limits.py) (`A01-3`) |
 | `FM-06` | `EVAL_FIXTURE_MISSING_ENTITY` | `E2E-06_t1..t3` | `_seed_online_fixture()` tạo `RES-ABC123` | [multi_trial_eval.py](../evals/multi_trial_eval.py) |
 | `FM-07` | `UNCONFIRMED_WRITE_RISK` | Audit A06 | `confirm=true` ở `schemas.py`, `tool_gate.py`, `tools.py` | [tool_eval.py](../evals/tool_eval.py) (`T-17`, `T-18`) |
+| `FM-08` | `PRUNING_EVICTED_SEARCH` | `conv_ae8e84bda7` | Chỉ đếm tool result nặng (`>= 400` ký tự) trong `prune_stale_tool_messages()` | [test_context_memory.py](../evals/test_context_memory.py) (`A05-2`) |
+| `FM-09` | `MEMORY_LOST_IN_MIDDLE` | `conv_48bc61c544`, `conv_75d59cc632` | Chèn `<ngữ cảnh sở thích khách hàng>` ngay trước tin nhắn `user` ở `orchestrator` | [test_long_term_memory.py](../evals/test_long_term_memory.py) (`MEM-6`) |
 
-## 2. Tổng kết regression offline (9/9 PASS)
+## 2. Tổng kết regression offline (11/11 PASS)
 
 | Suite | File | Kết quả |
 |---|---|---|
@@ -28,6 +30,8 @@ Nguồn: [failure-taxonomy.json](./failure-taxonomy.json)
 | A04 | [test_runtime_modes.py](../evals/test_runtime_modes.py) | 3/3 PASS |
 | A05 | [test_context_memory.py](../evals/test_context_memory.py) | 4/4 PASS |
 | A07 | [test_parallel_subagents.py](../evals/test_parallel_subagents.py) | 3/3 PASS |
+| AG 08 | [test_long_term_memory.py](../evals/test_long_term_memory.py) | 6/6 PASS |
+| M03 / O03 | [test_reconciliation_and_eval.py](../evals/test_reconciliation_and_eval.py) | 3/3 PASS (offline) & 1/1 PASS (online) |
 | Injection | [test_prompt_injection.py](../evals/test_prompt_injection.py) | 6/6 PASS |
 | Tool/Gate | [tool_eval.py](../evals/tool_eval.py) | 18/18 PASS |
 | Skill | [skill_eval.py](../evals/skill_eval.py) | 3/3 & 8/8 PASS |

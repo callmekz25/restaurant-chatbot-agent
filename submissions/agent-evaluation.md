@@ -1,8 +1,8 @@
-# Agent Evaluation (A03)
+# Agent Evaluation (A03, AG 07)
 
 - **Ngày chạy:** 2026-12-27
 - **Bộ task:** [tasks.jsonl](../evals/tasks.jsonl) (9 tasks)
-- **Script eval:** [multi_trial_eval.py](../evals/multi_trial_eval.py), [run_eval.py](../evals/run_eval.py), [tool_eval.py](../evals/tool_eval.py), [tool_selection_eval.py](../evals/tool_selection_eval.py), [test_prompt_injection.py](../evals/test_prompt_injection.py)
+- **Script eval:** [multi_trial_eval.py](../evals/multi_trial_eval.py), [run_eval.py](../evals/run_eval.py), [tool_eval.py](../evals/tool_eval.py), [tool_selection_eval.py](../evals/tool_selection_eval.py), [test_prompt_injection.py](../evals/test_prompt_injection.py), [test_reconciliation_and_eval.py](../evals/test_reconciliation_and_eval.py)
 - **File kết quả:** [multi-trial-results.json](./multi-trial-results.json), [multi-trial-online-full.json](./multi-trial-online-full.json), [results.json](../evals/results.json), [tool-eval-results.json](../evals/tool-eval-results.json), [tool-selection-results.json](../evals/tool-selection-results.json)
 - **Lệnh chạy lại:**
   ```bash
@@ -12,7 +12,13 @@
   .venv/bin/python evals/test_prompt_injection.py
   ```
 
-## 1. Bảng tổng hợp các suite
+## 1. Cách chấm & ý nghĩa chỉ số (`A03`, `AG 07`)
+
+- **Kiểm tra deterministic trước:** toàn bộ grader trong `multi_trial_eval.py` (`grade_outcome`, `grade_safety`), `tool_eval.py`, `test_prompt_injection.py` và `response_evaluator.py` đều kiểm tra xác định bằng Python (schema, tool cấm, read-back SQLite, regex bảo mật, không emoji). Runtime giới hạn tự sửa lỗi tối đa `2` vòng ở `response_evaluator.py` (`MAX_EVAL_REPAIR_ROUNDS=2`) và `3` lần lặp cùng lỗi tool (`AGENT_MAX_SAME_ERROR_RETRIES=3`).
+- **`pass@k` vs `pass^k`:** `pass@k` đo xác suất có *ít nhất 1 lần* đạt trong `k` lần thử (hữu ích khi khảo sát khả năng); `pass^k` đo xác suất *cả `k` lần đều đạt* (phản ánh độ ổn định thực tế cho luồng đặt bàn).
+- **Ghi chú trung thực (`AG 07`):** chưa bật LLM-as-Judge riêng; các bài hiện tại được kiểm chứng bằng deterministic graders và đánh giá đa lượt `k=3` với LLM thật.
+
+## 2. Bảng tổng hợp các suite
 
 | Suite | Nguồn dữ liệu | Kết quả |
 |---|---|---|
