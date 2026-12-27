@@ -1,6 +1,6 @@
 # Restaurant Booking & Pre-Order Bot
 
-Conversational Vietnamese restaurant assistant for policy Q&A, menu and allergy advice, table availability checks, cost/deposit estimation, reservation booking, lookup, and cancellation with full conversation execution traces.
+Conversational Vietnamese restaurant assistant for policy Q&A, menu advice, table availability checks, cost/deposit estimation, reservation booking, lookup, and cancellation with full conversation execution traces.
 
 For backend architecture, API endpoints, MCP permissions, and environment variables, see [apps/backend/README.md](apps/backend/README.md).
 
@@ -18,7 +18,7 @@ restaurant-api/
 ├── instructions/        # system-prompt.md
 ├── templates/           # subagent-system-prompt.md, compact-prompt.md, repair-prompt.md
 ├── evals/               # Offline & live evaluation scripts, datasets and results
-├── submissions/         # Checkpoint reports, logs & captures (T01–T03, S01–S07, P01–P03)
+├── submissions/         # Checkpoint reports, logs & captures (T01–T03, S01–S07, P01–P03, A01–A08)
 ├── .mcp.json            # MCP client config for restaurant-mcp
 └── .env.example
 ```
@@ -63,14 +63,21 @@ Run from `restaurant-api/`:
 
 ```bash
 # Offline evaluations (no live LLM key required)
-.venv/bin/python evals/tool_eval.py            # 15 cases: schemas, gate allow/ask/deny, secret redaction, stdio MCP
-.venv/bin/python evals/skill_eval.py           # SKILL.md spec, bounded loops & lifecycle checks
-.venv/bin/python evals/rag_eval.py             # Policy & menu retrieval evaluation
-.venv/bin/python evals/test_prompt_injection.py
+.venv/bin/python evals/tool_eval.py                # 18 cases: schemas, gate allow/ask/deny (create/cancel confirm), redaction, stdio MCP
+.venv/bin/python evals/skill_eval.py               # SKILL.md spec, bounded loops & lifecycle checks (3/3 & 8/8)
+.venv/bin/python evals/rag_eval.py                 # Policy & menu retrieval evaluation
+.venv/bin/python evals/test_prompt_injection.py    # 6 cases: prompt injection & isolation
+.venv/bin/python evals/test_loop_limits.py         # 6 cases: turn, token, time & no-progress limits
+.venv/bin/python evals/test_checkpoint_resume.py   # 4 cases: plan checkpoint, pause, resume & supersede
+.venv/bin/python evals/test_runtime_modes.py       # 3 cases: tool belt read/write split & HITL confirm gate
+.venv/bin/python evals/test_context_memory.py      # 4 cases: tool compaction, pruning, summary & decisions/preorders snapshot
+.venv/bin/python evals/test_parallel_subagents.py  # 3 cases: parallel read-only subagents/tools & bounded LLM retry
+.venv/bin/python evals/multi_trial_eval.py --mode offline --k 3
 
 # Live evaluations (uses configured .env LLM credentials)
 .venv/bin/python evals/tool_selection_eval.py
 .venv/bin/python evals/run_eval.py
+.venv/bin/python evals/multi_trial_eval.py --mode online --k 3
 
 # Frontend type-check and production build
 cd apps/frontend && npm run build
@@ -85,3 +92,11 @@ printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"
 - Tools & MCP (T01–T03): [submissions/t01-t03-mcp.md](submissions/t01-t03-mcp.md) and [submissions/t01-mcp-gate-logs.json](submissions/t01-mcp-gate-logs.json)
 - Skills (S01–S07): [submissions/s01-s07-skills.md](submissions/s01-s07-skills.md)
 - Prompting (P01–P03): [submissions/](submissions/)
+- Agent Loop & Limits: [submissions/agent-loop.md](submissions/agent-loop.md) · [submissions/loop-limit-logs.json](submissions/loop-limit-logs.json)
+- Planning & State: [submissions/planning-state.md](submissions/planning-state.md) · [submissions/resume-logs.json](submissions/resume-logs.json)
+- Agent Evaluation: [submissions/agent-evaluation.md](submissions/agent-evaluation.md) · [submissions/multi-trial-online-full.json](submissions/multi-trial-online-full.json)
+- Runtime & Tool Belt: [submissions/runtime-toolbelt.md](submissions/runtime-toolbelt.md) · [submissions/runtime-mode-logs.json](submissions/runtime-mode-logs.json)
+- Context & Memory: [submissions/context-memory.md](submissions/context-memory.md) · [submissions/context-token-logs.json](submissions/context-token-logs.json) · [submissions/decisions-snapshot.json](submissions/decisions-snapshot.json)
+- Guardrails & HITL: [submissions/guardrails.md](submissions/guardrails.md)
+- Subagents & Parallel Execution: [submissions/subagents.md](submissions/subagents.md) · [submissions/subagent-logs.json](submissions/subagent-logs.json)
+- Observability & Failure Modes: [submissions/observability-failures.md](submissions/observability-failures.md) · [submissions/failure-taxonomy.json](submissions/failure-taxonomy.json)

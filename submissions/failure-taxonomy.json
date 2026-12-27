@@ -45,7 +45,7 @@
       "code": "TOKEN_BUDGET_NEAR_LIMIT",
       "source_run": "conv_mt_E2E-06_t1 (38,267 / 40,000 tok)",
       "symptom": "Tác vụ tra cứu nhiều bước tiệm cận ngân sách 40k token.",
-      "mitigation": "Bật nén tool payload & prune stale tool messages (A05) và nâng AGENT_TOKEN_BUDGET_PER_RUN lên 50,000.",
+      "mitigation": "Bật nén tool payload & prune stale tool messages (A05) và nâng AGENT_TOKEN_BUDGET_PER_RUN lên 80,000.",
       "regression_eval": "evals/test_context_memory.py::A05-1..3 & evals/test_loop_limits.py::A01-3"
     },
     {

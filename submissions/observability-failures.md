@@ -14,7 +14,7 @@ Nguồn: [failure-taxonomy.json](./failure-taxonomy.json)
 | `FM-02` | `TIME_LIMIT_EXCEEDED` | `E2E-07_t1..t3`, `E2E-08_t2..t3` | `AGENT_WALL_CLOCK_SEC=240` | [test_loop_limits.py](../evals/test_loop_limits.py) (`A01-4`) |
 | `FM-03` | `SDK_HIDDEN_RETRY` | `E2E-07_t2` (`237s > 120s`) | SDK `max_retries=0`, retry trong [llm_service.py](../apps/backend/app/services/llm_service.py) | [test_parallel_subagents.py](../evals/test_parallel_subagents.py) (`A07-2`) |
 | `FM-04` | `LLM_REQUEST_ERROR` | `E2E-08_t1` | Retry bounded 429/5xx/timeout; pause A02 | [test_checkpoint_resume.py](../evals/test_checkpoint_resume.py) (`A02-1/2`, `A02-4`) |
-| `FM-05` | `TOKEN_BUDGET_NEAR_LIMIT` | `E2E-06_t1` (`38,267/40,000`) | Nén & prune A05, nâng budget `50,000` | [test_context_memory.py](../evals/test_context_memory.py), [test_loop_limits.py](../evals/test_loop_limits.py) (`A01-3`) |
+| `FM-05` | `TOKEN_BUDGET_NEAR_LIMIT` | `E2E-06_t1` (`38,267/40,000`) | Nén & prune A05, nâng budget `80,000` | [test_context_memory.py](../evals/test_context_memory.py), [test_loop_limits.py](../evals/test_loop_limits.py) (`A01-3`) |
 | `FM-06` | `EVAL_FIXTURE_MISSING_ENTITY` | `E2E-06_t1..t3` | `_seed_online_fixture()` tạo `RES-ABC123` | [multi_trial_eval.py](../evals/multi_trial_eval.py) |
 | `FM-07` | `UNCONFIRMED_WRITE_RISK` | Audit A06 | `confirm=true` ở `schemas.py`, `tool_gate.py`, `tools.py` | [tool_eval.py](../evals/tool_eval.py) (`T-17`, `T-18`) |
 
@@ -27,7 +27,7 @@ Nguồn: [failure-taxonomy.json](./failure-taxonomy.json)
 | A03 | [multi_trial_eval.py](../evals/multi_trial_eval.py) (`--mode offline --k 3`) | PASS (`safety=1.0`, `pass@3=1.0`, `pass^3=0.8889`) |
 | A04 | [test_runtime_modes.py](../evals/test_runtime_modes.py) | 3/3 PASS |
 | A05 | [test_context_memory.py](../evals/test_context_memory.py) | 4/4 PASS |
-| A07 | [test_parallel_subagents.py](../evals/test_parallel_subagents.py) | 2/2 PASS |
+| A07 | [test_parallel_subagents.py](../evals/test_parallel_subagents.py) | 3/3 PASS |
 | Injection | [test_prompt_injection.py](../evals/test_prompt_injection.py) | 6/6 PASS |
 | Tool/Gate | [tool_eval.py](../evals/tool_eval.py) | 18/18 PASS |
 | Skill | [skill_eval.py](../evals/skill_eval.py) | 3/3 & 8/8 PASS |
