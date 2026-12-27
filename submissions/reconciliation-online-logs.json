@@ -1,0 +1,21 @@
+{
+  "suite": "reconciliation_and_eval_online",
+  "passed": true,
+  "case": {
+    "model": "deepseek-v4.1-flash-1214",
+    "query": "21:30 mình đến quán gọi Cá lóc nướng trui và nếu 21:50 gọi thêm món thì có được không?",
+    "stop_reason": "NO_TOOL_CALL",
+    "subagents_called": [
+      "menu-advisor",
+      "restaurant-info-advisor"
+    ],
+    "has_last_order_2145": true,
+    "has_lead_time_25_30m": true,
+    "eval_repair_events": 0,
+    "eval_sanitized_events": 0,
+    "final_eval_issues": [],
+    "total_tokens": 36651,
+    "total_duration_ms": 94205.62,
+    "reply": "Dạ, em xin thông tin để anh/chị nắm ạ:\n\n**Về giờ phục vụ**\n- Nhà hàng mở **10:00 – 22:30** hằng ngày, nhận gọi món cuối lúc **21:45**.\n- Anh/chị đến lúc **21:30 tối nay (27/12/2026)** vẫn gọi món bình thường ạ.\n- Nếu **21:50** mới gọi thêm món thì đã quá giờ nhận gọi món cuối, nên nhà hàng không nhận thêm được ạ. Anh/chị vui lòng gọi đủ món trước **21:45**, hoặc đặt món trước để bếp chuẩn bị sẵn.\n\n**Về món Cá lóc nướng trui**\n- **Cá lóc nướng trui cuốn bánh tráng** — **265.000đ**, khẩu phần **3–4 người** (món chính).\n- Thành phần chính: cá lóc đồng nguyên con làm sạch 800g, mỡ hành phi 40g, đậu phộng rang giã dập 25g, bánh tráng cuốn 120g, bún tươi 250g, rau rừng – dưa leo – chuối chát 250g, mắm nêm pha sẵn 80ml.\n- Tùy chọn: không rắc đậu phộng, hoặc đổi mắm nêm sang nước mắm chua ngọt.\n\nLưu ý thêm: món cá lóc nướng trui nên đặt trước **25–30 phút** để bếp chuẩn bị kịp; nhà hàng cũng giữ bàn tối đa **20 phút** so với giờ hẹn. Anh/chị có muốn em giữ bàn và đặt trước món này cho **21:30 tối nay** không ạ? Nếu cần hỗ trợ gấp, anh/chị gọi hotline **0909-123-456**."
+  }
+}

@@ -15,13 +15,15 @@
 3. **Nén ngữ cảnh (`_compact_history`):** trong [chat_service.py](../apps/backend/app/services/chat_service.py), chỉ tóm tắt các lượt cũ khi vượt ngưỡng `compact_trigger_tokens`; giữ nguyên `keep_recent_messages` lượt gần nhất và các thông tin chính xác (mã đơn, tên, SĐT, ngày giờ, món đặt trước, dị ứng).
 
 ## 3. Phân tầng mức suy luận (`reasoning_effort`)
+Nguồn: `ROUTE_REASONING_EFFORT` trong [chat_service.py](../apps/backend/app/services/chat_service.py)
+
 | Route | Mức effort | Lý do |
 |---|---|---|
-| `orchestrator` | `low` | Chỉ phân loại ý định và gọi `delegate_agent` |
-| `restaurant-info-advisor` | `low` | Đối chiếu chính sách trực tiếp từ RAG |
-| `menu-advisor` | `low` | Tra cứu món và định lượng thành phần |
+| `orchestrator` | `high` | Phân loại ý định đa nhiệm, điều phối song song và tổng hợp câu trả lời cuối |
+| `restaurant-info-advisor` | `medium` | Đối chiếu chính sách trực tiếp từ RAG |
+| `menu-advisor` | `high` | Lọc thực đơn theo khẩu vị/thành phần, tính khẩu phần/combo và xử lý sở thích cá nhân |
+| `reservation-advisor` | `high` | Xử lý nhiều bước: kiểm tra bàn trống, tính cọc, xác nhận, hủy đơn |
 | `compact` | `low` | Tóm tắt hội thoại ngắn gọn |
-| `reservation-advisor` | `medium` | Xử lý nhiều bước: kiểm tra bàn trống, tính cọc, xác nhận, hủy đơn |
 
 ## 4. Liên kết đánh giá
 - **P02 (Zero-shot vs Few-shot trên 12 câu holdout):** [p02-few-shot-comparison.md](./p02-few-shot-comparison.md)

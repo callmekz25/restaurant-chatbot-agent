@@ -46,6 +46,12 @@ from app.services.plan_state import (
     save_plan,
     supersede_paused,
 )
+from app.services.response_evaluator import (
+    MAX_EVAL_REPAIR_ROUNDS,
+    evaluate_orchestrator_reply,
+    format_eval_feedback,
+    sanitize_reply,
+)
 from app.services.tool_gate import GateContext, MEMORY_TOOL_AGENTS, MEMORY_TOOLS, authorize_and_execute
 from app.services.trace_service import ExecutionTracer, StepCallback, elapsed_ms
 from app.services.turn_artifacts import TurnArtifacts, collect_post_tool
@@ -546,6 +552,8 @@ def _run_llm_loop(
     tools = [build_delegate_tool(list(agents))] if agents else None
     plan: PlanState | None = None
     executed_steps = 0
+    worker_results: list[dict[str, Any]] = []
+    history_context_text = " ".join(str(m.get("content") or "") for m in history) + f" {user_goal}"
 
     for turn in range(1, settings.max_agent_turns + 1):
         budget_stop = _check_run_budget(trace, settings, deadline)
@@ -591,11 +599,77 @@ def _run_llm_loop(
 
         tool_calls = llm_res.get("tool_calls") or []
         if not tool_calls:
+            reply, stop_reason, validation = _finalize_text_reply(llm_res)
+            if stop_reason == "NO_TOOL_CALL":
+                eval_issues = evaluate_orchestrator_reply(reply, worker_results, context_text=history_context_text)
+                repair_round = 0
+                while eval_issues:
+                    trace.emit(
+                        "guardrail",
+                        "response:eval",
+                        "error",
+                        parent_id=root_id,
+                        output_data={"round": repair_round, "issues": eval_issues},
+                    )
+                    if repair_round >= MAX_EVAL_REPAIR_ROUNDS or _check_run_budget(trace, settings, deadline) is not None:
+                        reply = sanitize_reply(reply)
+                        validation = f"{validation};eval=sanitized"
+                        trace.emit(
+                            "guardrail",
+                            "response:eval_sanitized",
+                            "ok",
+                            parent_id=root_id,
+                            output_data={"rounds_used": repair_round},
+                        )
+                        break
+                    repair_round += 1
+                    messages.append({"role": "assistant", "content": reply})
+                    messages.append({"role": "user", "content": format_eval_feedback(eval_issues)})
+                    t_rep = time.perf_counter()
+                    rep_step_id = trace.emit("llm", f"llm:eval_repair_{repair_round}", "running", parent_id=root_id)
+                    rep_res = call_chat_completions(
+                        messages,
+                        settings,
+                        tools=None,
+                        response_format=None,
+                        reasoning_effort=effort,
+                        timeout_sec=_remaining_timeout(settings, deadline),
+                    )
+                    trace.emit(
+                        "llm",
+                        f"llm:eval_repair_{repair_round}",
+                        "ok" if rep_res["ok"] else "error",
+                        elapsed_ms(t_rep),
+                        step_id=rep_step_id,
+                        parent_id=root_id,
+                        usage=rep_res.get("usage") or None,
+                        input_data=_compact_llm_input(settings.llm_model, messages, None, effort),
+                        output_data=_compact_llm_output(rep_res),
+                    )
+                    if not rep_res["ok"]:
+                        reply = sanitize_reply(reply)
+                        validation = f"{validation};eval=sanitized"
+                        break
+                    new_reply, new_stop, _ = _finalize_text_reply(rep_res)
+                    if new_stop != "NO_TOOL_CALL":
+                        reply = sanitize_reply(reply)
+                        validation = f"{validation};eval=sanitized"
+                        break
+                    reply = new_reply
+                    eval_issues = evaluate_orchestrator_reply(reply, worker_results, context_text=history_context_text)
+                    if not eval_issues:
+                        validation = f"{validation};eval=repaired:{repair_round}"
+                        trace.emit(
+                            "guardrail",
+                            "response:eval_passed",
+                            "ok",
+                            parent_id=root_id,
+                            output_data={"rounds_used": repair_round},
+                        )
             if plan is not None:
                 plan.complete(artifacts.snapshot() if artifacts is not None else {})
                 save_plan(plan)
                 trace.emit("plan", "checkpoint:completed", "ok", parent_id=root_id, output_data=plan.progress_summary())
-            reply, stop_reason, validation = _finalize_text_reply(llm_res)
             return reply, stop_reason, validation, plan
 
         delegation_entries = _extract_delegations(tool_calls, agents)
@@ -728,6 +802,8 @@ def _run_llm_loop(
                         plan.decisions.update(result["decisions"])
                     plan.mark_step_done(plan_step, summary, snap)
                     save_plan(plan)
+            if isinstance(result, dict) and not result.get("is_error") and result.get("agent"):
+                worker_results.append(result)
             messages.append(
                 {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(result, ensure_ascii=False)}
             )

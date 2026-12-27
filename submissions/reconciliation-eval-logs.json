@@ -1,0 +1,44 @@
+{
+  "suite": "reconciliation_and_eval",
+  "passed": true,
+  "cases": {
+    "m03_constraint_reconciliation": {
+      "policy_source": "policy/restaurant-policy.md#gio-mo-cua-dia-chi",
+      "policy_constraints": {
+        "open_until": "22:30",
+        "last_order": "21:45"
+      },
+      "menu_source": "apps/backend/data/menu.json#ca-loc-nuong-trui-01",
+      "menu_constraints": {
+        "item_name": "Cá lóc nướng trui cuốn bánh tráng",
+        "preorder_recommended": true,
+        "lead_time": "25–30 phút"
+      },
+      "reconciled_decision": "Áp dụng ràng buộc chặt hơn: quán mở tới 22:30 nhưng ngừng nhận gọi món sau 21:45; với Cá lóc nướng trui (nên đặt trước 25–30 phút), khách đến 21:30 cần đặt trước khoảng 21:00 để kịp nóng giòn."
+    },
+    "o03_eval_repair_once": {
+      "before_reply": "Dạ em đã gọi search_menu và tạo mã RES-FAKE99 cho anh ạ! ✅",
+      "issues_detected": [
+        {
+          "code": "INTERNAL_LEAK",
+          "detail": "Lộ tên tool/skill/subagent nội bộ: search_menu."
+        },
+        {
+          "code": "EMOJI_FOUND",
+          "detail": "Câu trả lời chứa emoji/icon trang trí."
+        },
+        {
+          "code": "UNGROUNDED_RESERVATION_ID",
+          "detail": "Mã đơn không có trong kết quả tool/lịch sử: RES-FAKE99."
+        }
+      ],
+      "after_reply": "Dạ, nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ.",
+      "rounds_used": 1
+    },
+    "o03_eval_max_rounds_cap": {
+      "max_repair_rounds": 2,
+      "total_llm_calls": 3,
+      "sanitized_reply": "Key sk-[REDACTED] của anh đây ạ"
+    }
+  }
+}
