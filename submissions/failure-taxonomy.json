@@ -1,6 +1,6 @@
 {
   "suite": "a08_failure_taxonomy",
-  "generated_at": "2026-12-27T09:05:00+00:00",
+  "generated_at": "2026-12-28T02:20:00+00:00",
   "source_traces": [
     "submissions/multi-trial-online-full.json",
     "submissions/loop-limit-logs.json",
@@ -79,6 +79,14 @@
       "symptom": "get_user_memory nhỏ bị chìm dưới nhiều kết quả search_menu lớn và bị task mặc định 'khách chưa cung cấp khẩu vị' của orchestrator lấn át.",
       "mitigation": "Chèn ngữ cảnh sở thích khách hàng ngay trước tin nhắn user trong run_chat_pipeline() của orchestrator (0 token khi user mới chưa có memory).",
       "regression_eval": "evals/test_long_term_memory.py::MEM-6"
+    },
+    {
+      "id": "FM-10",
+      "code": "PRUNING_EVICTED_PARALLEL_BATCH",
+      "source_run": "conv_c6d4b74eb8 (online)",
+      "symptom": "Khi thực đơn có 18 món, batch gọi song song search_menu (6 -> 12 -> 8 lệnh) bị prune_stale_tool_messages(keep_recent=2) cắt mất kết quả trong chính batch mới nhất và trần top_k=6 khiến model lặp tới MAX_SUBAGENT_TURNS=5.",
+      "mitigation": "Bảo vệ toàn bộ latest_batch_indices (các tool message liên tiếp ở cuối lịch sử) trong prune_stale_tool_messages(), khóa search_menu.top_k tối đa ở 4 và hướng dẫn menu-advisor giới thiệu trực tiếp các món tiêu biểu trả về thay vì lặp gọi để lấy hết toàn bộ thực đơn.",
+      "regression_eval": "evals/test_context_memory.py::A05-2"
     }
   ]
 }

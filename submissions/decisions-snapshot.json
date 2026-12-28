@@ -1,6 +1,6 @@
 {
-  "plan_id": "plan_3031692f51",
-  "conversation_id": "conv_cdda10582d",
+  "plan_id": "plan_40a787e230",
+  "conversation_id": "conv_72e61e0355",
   "goal": "Đặt phòng VIP 10 khách kèm món đặt trước",
   "status": "paused",
   "pause_reason": "WAITING_USER_CONFIRMATION",
@@ -37,6 +37,6 @@
       "attempts": 0
     }
   ],
-  "created_at": "2026-12-27T10:44:59.889973+00:00",
-  "updated_at": "2026-12-27T10:44:59.890065+00:00"
+  "created_at": "2026-12-28T02:19:31.907175+00:00",
+  "updated_at": "2026-12-28T02:19:31.907242+00:00"
 }

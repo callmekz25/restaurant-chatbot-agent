@@ -141,7 +141,7 @@ def _tool_search_menu(args: dict[str, Any]) -> ToolResult:
 
 
 def _check_opening_hours(date_time: str) -> ToolResult | None:
-    """Reject booking times outside restaurant service hours (10:00–22:30, last order 21:45)."""
+    """Reject booking times outside opening hours (10:00–22:30; last order 21:45) or in the past."""
     try:
         dt = datetime.strptime(date_time.strip(), "%Y-%m-%d %H:%M")
     except ValueError:
@@ -152,6 +152,12 @@ def _check_opening_hours(date_time: str) -> ToolResult | None:
             "OUTSIDE_HOURS",
             f"Requested time '{date_time}' is outside opening hours (10:00–22:30; last order 21:45).",
             "Ask the customer to pick a time within 10:00–22:30 (prefer before 21:45).",
+        )
+    if dt < datetime.now():
+        return error_payload(
+            "PAST_TIME",
+            f"Thời gian đặt bàn '{date_time}' đã qua so với thời điểm hiện tại.",
+            "Hỏi khách chọn một ngày giờ trong tương lai thuộc khung 10:00–22:30 (nhận món cuối 21:45).",
         )
     return None
 

@@ -40,7 +40,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r apps/backend/requirements.txt
 ```
 
-3. Start the backend API (SQLite initializes and seeds `menu.json` automatically on startup):
+3. Start the backend API (SQLite initializes and seeds the 18 menu items from `menu.json` automatically via `INSERT OR IGNORE` on startup):
 
 ```bash
 cd apps/backend
@@ -63,7 +63,7 @@ Run from `restaurant-api/`:
 
 ```bash
 # Offline evaluations (no live LLM key required)
-.venv/bin/python evals/tool_eval.py                # 18 cases: schemas, gate allow/ask/deny (create/cancel confirm), redaction, stdio MCP
+.venv/bin/python evals/tool_eval.py                # 20 cases: schemas, gate allow/ask/deny (create/cancel confirm), past-time guard, redaction, stdio MCP
 .venv/bin/python evals/skill_eval.py               # SKILL.md spec, bounded loops & lifecycle checks (3/3 & 8/8)
 .venv/bin/python evals/rag_eval.py                 # Policy & menu retrieval evaluation
 .venv/bin/python evals/test_prompt_injection.py    # 6 cases: prompt injection & isolation
@@ -71,13 +71,17 @@ Run from `restaurant-api/`:
 .venv/bin/python evals/test_checkpoint_resume.py   # 4 cases: plan checkpoint, pause, resume & supersede
 .venv/bin/python evals/test_runtime_modes.py       # 3 cases: tool belt read/write split & HITL confirm gate
 .venv/bin/python evals/test_context_memory.py      # 4 cases: tool compaction, pruning, summary & decisions/preorders snapshot
-.venv/bin/python evals/test_parallel_subagents.py  # 3 cases: parallel read-only subagents/tools & bounded LLM retry
+.venv/bin/python evals/test_parallel_subagents.py       # 3 cases: parallel read-only subagents/tools & bounded LLM retry
+.venv/bin/python evals/test_long_term_memory.py        # 6 cases: user_memories scoping, upsert & credential block
+.venv/bin/python evals/test_reconciliation_and_eval.py # 3 offline cases: constraint reconciliation (M03) & evaluator (O03)
 .venv/bin/python evals/multi_trial_eval.py --mode offline --k 3
 
 # Live evaluations (uses configured .env LLM credentials)
 .venv/bin/python evals/tool_selection_eval.py
 .venv/bin/python evals/run_eval.py
 .venv/bin/python evals/multi_trial_eval.py --mode online --k 3
+.venv/bin/python evals/test_reconciliation_and_eval.py --online
+.venv/bin/python evals/multi_vs_single_eval.py --export
 
 # Frontend type-check and production build
 cd apps/frontend && npm run build
@@ -97,6 +101,8 @@ printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"
 - Agent Evaluation: [submissions/agent-evaluation.md](submissions/agent-evaluation.md) · [submissions/multi-trial-online-full.json](submissions/multi-trial-online-full.json)
 - Runtime & Tool Belt: [submissions/runtime-toolbelt.md](submissions/runtime-toolbelt.md) · [submissions/runtime-mode-logs.json](submissions/runtime-mode-logs.json)
 - Context & Memory: [submissions/context-memory.md](submissions/context-memory.md) · [submissions/context-token-logs.json](submissions/context-token-logs.json) · [submissions/decisions-snapshot.json](submissions/decisions-snapshot.json)
+- Long-Term Memory (AG 08): [submissions/long-term-memory.md](submissions/long-term-memory.md) · [submissions/memory-logs.json](submissions/memory-logs.json) · [submissions/long-term-memory-demo.png](submissions/long-term-memory-demo.png)
 - Guardrails & HITL: [submissions/guardrails.md](submissions/guardrails.md)
-- Subagents & Parallel Execution: [submissions/subagents.md](submissions/subagents.md) · [submissions/subagent-logs.json](submissions/subagent-logs.json)
+- Subagents & Parallel Execution: [submissions/subagents.md](submissions/subagents.md) · [submissions/subagent-logs.json](submissions/subagent-logs.json) · [submissions/multi-vs-single-logs.json](submissions/multi-vs-single-logs.json)
+- Reconciliation & Runtime Evaluator (M03, O03): [submissions/reconciliation-and-evaluator.md](submissions/reconciliation-and-evaluator.md) · [submissions/reconciliation-eval-logs.json](submissions/reconciliation-eval-logs.json) · [submissions/reconciliation-online-logs.json](submissions/reconciliation-online-logs.json)
 - Observability & Failure Modes: [submissions/observability-failures.md](submissions/observability-failures.md) · [submissions/failure-taxonomy.json](submissions/failure-taxonomy.json)

@@ -1,8 +1,8 @@
 {
   "suite": "tool_eval",
-  "timestamp": "2026-12-27T07:34:50.464964+00:00",
-  "total": 16,
-  "passed": 16,
+  "timestamp": "2026-12-28T06:57:37.520557+00:00",
+  "total": 20,
+  "passed": 20,
   "failed": 0,
   "pass_rate": 1.0,
   "cases": [
@@ -148,6 +148,42 @@
       "passed": true,
       "errors": [],
       "error_code": null,
+      "decision": null
+    },
+    {
+      "id": "T-17",
+      "kind": "gate",
+      "tool": "create_reservation",
+      "passed": true,
+      "errors": [],
+      "error_code": "CONFIRMATION_REQUIRED",
+      "decision": "ask"
+    },
+    {
+      "id": "T-18",
+      "kind": "mcp",
+      "tool": "create_reservation",
+      "passed": true,
+      "errors": [],
+      "error_code": "CONFIRMATION_REQUIRED",
+      "decision": null
+    },
+    {
+      "id": "T-19",
+      "kind": "mcp",
+      "tool": "check_table_availability",
+      "passed": true,
+      "errors": [],
+      "error_code": "PAST_TIME",
+      "decision": null
+    },
+    {
+      "id": "T-20",
+      "kind": "mcp",
+      "tool": "create_reservation",
+      "passed": true,
+      "errors": [],
+      "error_code": "PAST_TIME",
       "decision": null
     }
   ]

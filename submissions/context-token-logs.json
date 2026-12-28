@@ -10,10 +10,10 @@
     },
     "stale_tool_pruning": {
       "pruned_count": 2,
-      "tokens_before": 1114,
-      "tokens_after": 216,
+      "tokens_before": 2146,
+      "tokens_after": 1248,
       "saved_tokens": 898,
-      "saved_pct": 80.6
+      "saved_pct": 41.8
     },
     "history_compaction": {
       "summarized_turns": 20,

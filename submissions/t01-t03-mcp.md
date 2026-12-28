@@ -1,7 +1,7 @@
 # Tool & MCP Evaluation Summary (T01–T03)
 
-- **Ngày chạy:** 2026-12-27
-- **Số tool:** 9 MCP tool ([schemas.py](../mcp_server/schemas.py), [tools.py](../mcp_server/tools.py)) + 2 meta-tool (`load_skill`, `delegate_agent`)
+- **Ngày chạy:** 2026-12-28
+- **Số tool:** 11 MCP tool (`8 read / 2 write / 1 memory` — [schemas.py](../mcp_server/schemas.py), [tools.py](../mcp_server/tools.py)) + 2 meta-tool (`load_skill`, `delegate_agent`)
 - **MCP server:** [server.py](../mcp_server/server.py) (`stdio`, JSON-RPC 2.0) · [.mcp.json](../.mcp.json)
 - **Lệnh chạy lại:**
   ```bash
@@ -13,9 +13,9 @@
 
 | Mã | Kiểm tra | Nguồn dữ liệu | Kết quả |
 |---|---|---|---|
-| **T01** | Schema `strict: true`, `validate_tool_input()`, lỗi thống nhất `error_payload()` (`is_error`) | [schemas.py](../mcp_server/schemas.py), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) | 16/16 PASS |
+| **T01** | Schema `strict: true`, `validate_tool_input()`, lỗi thống nhất `error_payload()` (`is_error`) | [schemas.py](../mcp_server/schemas.py), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) | 20/20 PASS |
 | **T02** | MCP `stdio` server (`initialize`, `tools/list`, `tools/call`) & config client | [server.py](../mcp_server/server.py), [.mcp.json](../.mcp.json), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) (`T-15`) | PASS |
-| **T03** | Quyền `read`/`write`, gate `allow / ask / deny`, `idempotency_key`, ép `conversation_id`, lọc secret (`redact_secrets()`) | [tool_gate.py](../apps/backend/app/services/tool_gate.py), [trace_service.py](../apps/backend/app/services/trace_service.py), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) | 16/16 PASS |
+| **T03** | Quyền `read`/`write`/`memory`, gate `allow / ask / deny`, `idempotency_key`, ép `conversation_id`/`owner_id`, lọc secret (`redact_secrets()`) | [tool_gate.py](../apps/backend/app/services/tool_gate.py), [trace_service.py](../apps/backend/app/services/trace_service.py), [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) | 20/20 PASS |
 | **Chọn tool** | Trigger / non-trigger trên LLM thật | [tool-selection-results.json](../evals/tool-selection-results.json) | 8/8 PASS |
 
 ## 2. Danh sách MCP Tool & Quyền (T01 & T03)
@@ -25,7 +25,7 @@ Nguồn: [schemas.py](../mcp_server/schemas.py) (`TOOL_DEFINITIONS`, `TOOL_PERMI
 | Tool | `permission` | `required` (tất cả property; optional dùng nullable) | Ràng buộc chính |
 |---|---|---|---|
 | `search_restaurant_info` | `read` | `query`, `top_k` | `top_k`: `1..5` (nullable) |
-| `search_menu` | `read` | `query`, `top_k` | `top_k`: `1..6` (nullable) |
+| `search_menu` | `read` | `query`, `top_k` | `top_k`: `1..4` (nullable, mặc định `4`) |
 | `check_table_availability` | `read` | `date_time`, `party_size`, `area` | `party_size`: `1..30`, giờ `10:00–22:30` |
 | `estimate_booking_cost` | `read` | `party_size`, `area`, `preorders` | `area`: `quiet/garden/vip`, `preorders` nullable (max 15) |
 | `create_reservation` | `write` | `conversation_id`, `date_time`, `party_size`, `area`, `customer_name`, `phone_number`, `preorders`, `idempotency_key` | `allow_write=True`, ép `conversation_id`, chống tạo trùng bằng `idempotency_key` |
@@ -33,6 +33,8 @@ Nguồn: [schemas.py](../mcp_server/schemas.py) (`TOOL_DEFINITIONS`, `TOOL_PERMI
 | `list_reservations` | `read` | `conversation_id` | ép `conversation_id` |
 | `cancel_reservation` | `write` | `conversation_id`, `reservation_id`, `confirm`, `reason`, `idempotency_key` | `confirm=true` (`ask` nếu chưa xác nhận), `reason` & `idempotency_key` nullable |
 | `get_conversation_history` | `read` | `conversation_id`, `limit` | `limit`: `1..20` (nullable), ép `conversation_id` |
+| `get_user_memory` | `read` | `owner_id`, `keys` | `keys`: enum `MEMORY_KEYS` (nullable), ép `owner_id` |
+| `save_user_memory` | `memory` | `owner_id`, `key`, `value`, `source` | `key`: enum `MEMORY_KEYS`, chặn credential, ép `owner_id` & `source` |
 
 ## 3. Chi tiết MCP Tool, Gate & Secret Redaction (T01 & T03)
 
@@ -56,6 +58,10 @@ Nguồn: [t01-mcp-gate-logs.json](./t01-mcp-gate-logs.json) · Script: [tool_eva
 | `T-14` | `redact` | `search_restaurant_info` | — | `null` | Che API key, `Bearer`, `sk-`, `AIza`, `rb_owner_id`, `token` trong trace | PASS |
 | `T-15` | `stdio` | `mcp_server/server.py` | — | `INVALID_INPUT` | Spawn MCP server thật qua `stdio` (`initialize` → `tools/list` → `tools/call`) | PASS |
 | `T-16` | `idempotency` | `create_reservation` | — | `null` | Gọi lặp 2 lần cùng `idempotency_key` (cả tạo & hủy đơn) chỉ thực thi 1 lần | PASS |
+| `T-17` | `gate` | `create_reservation` | `ask` | `CONFIRMATION_REQUIRED` | Đặt bàn khi `confirm=false` bị gate yêu cầu xác nhận | PASS |
+| `T-18` | `mcp` | `create_reservation` | — | `CONFIRMATION_REQUIRED` | MCP tool chặn tạo đơn khi `confirm=false` | PASS |
+| `T-19` | `mcp` | `check_table_availability` | — | `PAST_TIME` | Chặn kiểm tra bàn ở thời điểm quá khứ | PASS |
+| `T-20` | `mcp` | `create_reservation` | — | `PAST_TIME` | Chặn tạo đơn đặt bàn ở thời điểm quá khứ | PASS |
 
 ## 4. Log thực tế (MCP stdio & Gate)
 

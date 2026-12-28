@@ -85,8 +85,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "top_k": {
                     "type": ["integer", "null"],
                     "minimum": 1,
-                    "maximum": 6,
-                    "description": "Số món tối đa trả về (từ 1 đến 6, mặc định 4).",
+                    "maximum": 4,
+                    "description": "Số món tối đa trả về (từ 1 đến 4, mặc định 4).",
                 },
             },
         },

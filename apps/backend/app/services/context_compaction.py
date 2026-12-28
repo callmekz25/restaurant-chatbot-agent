@@ -147,7 +147,7 @@ def compact_tool_result_for_llm(tool_name: str, result: Any) -> Any:
 def prune_stale_tool_messages(
     messages: list[dict[str, Any]],
     *,
-    keep_recent: int = 2,
+    keep_recent: int = 4,
     min_chars_to_prune: int = 400,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Replace oversized bodies of older `role: "tool"` messages with compact stubs.
@@ -155,6 +155,15 @@ def prune_stale_tool_messages(
     Never deletes messages so `tool_call_id` pairing stays valid.
     Returns `(new_messages, stats)`.
     """
+    # Always protect every tool message in the latest trailing tool-call batch
+    # so parallel calls (e.g. 6x `search_menu`) never evict their own results.
+    latest_batch_indices: set[int] = set()
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") == "tool":
+            latest_batch_indices.add(i)
+        else:
+            break
+
     # Only count oversized tool results toward `keep_recent` so tiny results like
     # `get_user_memory` / `save_user_memory` never evict the latest `search_menu` payload.
     heavy_tool_indices = [
@@ -167,7 +176,10 @@ def prune_stale_tool_messages(
         return messages, {"pruned_count": 0, "tokens_before": tok, "tokens_after": tok, "saved_tokens": 0, "saved_pct": 0.0}
 
     tokens_before = estimate_tokens_messages(messages)
-    stale_indices = set(heavy_tool_indices[: len(heavy_tool_indices) - keep_recent])
+    keep_indices = set(heavy_tool_indices[-keep_recent:]) | latest_batch_indices
+    stale_indices = {i for i in heavy_tool_indices if i not in keep_indices}
+    if not stale_indices:
+        return messages, {"pruned_count": 0, "tokens_before": tokens_before, "tokens_after": tokens_before, "saved_tokens": 0, "saved_pct": 0.0}
     new_messages: list[dict[str, Any]] = []
     pruned_count = 0
 

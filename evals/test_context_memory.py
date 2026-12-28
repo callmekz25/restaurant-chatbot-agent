@@ -87,9 +87,10 @@ def _test_stale_tool_pruning() -> dict[str, Any]:
     assert no_evict_stats["pruned_count"] == 0
     assert "pruned" not in json.loads(no_evict_msgs[3]["content"])
 
-    # Case B: Adding 2 more heavy payloads evicts the 2 oldest heavy payloads (tc_1, tc_2) while keeping IDs valid.
+    # Case B: Adding a new turn with 2 more heavy payloads evicts the 2 oldest heavy payloads (tc_1, tc_2) while keeping IDs valid.
     messages_heavy = [
         *messages,
+        {"role": "assistant", "content": "", "tool_calls": []},
         {"role": "tool", "tool_call_id": "tc_5", "content": json.dumps(compact_tool_result_for_llm("search_menu", {"is_error": False, "count": 3, "items": menu_items}), ensure_ascii=False)},
         {"role": "tool", "tool_call_id": "tc_6", "content": json.dumps({"is_error": False, "skill": "policy-grounding", "unlocked_tools": ["search_restaurant_info"], "instructions": long_skill_body}, ensure_ascii=False)},
     ]
@@ -101,7 +102,25 @@ def _test_stale_tool_pruning() -> dict[str, Any]:
     assert stats["tokens_after"] < stats["tokens_before"]
     tc2 = json.loads(pruned_msgs[3]["content"])
     assert tc2["pruned"] is True and len(tc2["items_summary"]) == 3
-    print(f"[PASS] A05-2: stale tool pruning {stats['tokens_before']} -> {stats['tokens_after']} tokens (-{stats['saved_pct']}%), IDs preserved & tiny tools never evict search results")
+
+    # Case C: A trailing parallel batch of 4 heavy `search_menu` calls must NEVER evict itself.
+    batch_msgs: list[dict[str, Any]] = [
+        {"role": "system", "content": "System prompt"},
+        {"role": "user", "content": "Liệt kê toàn bộ thực đơn"},
+        {"role": "assistant", "content": "", "tool_calls": []},
+        {"role": "tool", "tool_call_id": "old_skill", "content": json.dumps({"is_error": False, "skill": "dietary-menu-advisor", "unlocked_tools": ["search_menu"], "instructions": long_skill_body}, ensure_ascii=False)},
+        {"role": "assistant", "content": "", "tool_calls": []},
+        *[
+            {"role": "tool", "tool_call_id": f"par_{i}", "content": json.dumps(compact_tool_result_for_llm("search_menu", {"is_error": False, "count": 3, "items": menu_items}), ensure_ascii=False)}
+            for i in range(4)
+        ],
+    ]
+    batch_pruned, batch_stats = prune_stale_tool_messages(batch_msgs, keep_recent=2)
+    assert batch_stats["pruned_count"] == 1  # only `old_skill` is pruned
+    assert json.loads(batch_pruned[3]["content"])["pruned"] is True
+    for i in range(5, 9):
+        assert "pruned" not in json.loads(batch_pruned[i]["content"])
+    print(f"[PASS] A05-2: stale tool pruning {stats['tokens_before']} -> {stats['tokens_after']} tokens (-{stats['saved_pct']}%), IDs preserved, tiny tools & latest parallel batch protected")
     return stats
 
 

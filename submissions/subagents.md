@@ -1,6 +1,6 @@
 # Subagents, Delegation & Orchestration (A07, M01, M02, O01, AG 13, AG 14)
 
-- **Ngày chạy:** 2026-12-27
+- **Ngày chạy:** 2026-12-28
 - **Mô tả agent:** [orchestrator.md](../agents/orchestrator.md), [menu-advisor.md](../agents/menu-advisor.md), [restaurant-info-advisor.md](../agents/restaurant-info-advisor.md), [reservation-advisor.md](../agents/reservation-advisor.md)
 - **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py) (`_INDEPENDENT_READ_ONLY_AGENTS`, `_run_subagent_loop`, `ThreadPoolExecutor`), [tools.py](../mcp_server/tools.py) (`total_menu_items` ở `search_menu`), [trace_service.py](../apps/backend/app/services/trace_service.py) (`threading.Lock`), [llm_service.py](../apps/backend/app/services/llm_service.py) (`max_retries=0`, `LLM_MAX_RETRIES=2`)
 - **Eval & log:** [test_parallel_subagents.py](../evals/test_parallel_subagents.py) · [subagent-logs.json](./subagent-logs.json) · [multi_vs_single_eval.py](../evals/multi_vs_single_eval.py) · [multi-vs-single-logs.json](./multi-vs-single-logs.json) · [tool-selection-results.json](../evals/tool-selection-results.json) (8/8 PASS)
@@ -55,30 +55,30 @@ Nguồn: [subagent-logs.json](./subagent-logs.json)
 
 | ID | Kịch bản | Chi tiết | Kết quả |
 |---|---|---|---|
-| `A07-1` | Chạy song song read-only + tuần tự write | `total_ms=250.6` vs `sequential_baseline_ms=410.0` | PASS |
+| `A07-1` | Chạy song song read-only + tuần tự write | `total_ms=248.5` vs `sequential_baseline_ms=410.0` | PASS |
 | `A07-2` | Bounded LLM retry | `HTTP_503` = `3` attempts (SDK `max_retries=0`); `HTTP_400` = `1` attempt | PASS |
-| `A07-3` | Chạy song song read-only MCP tool trong subagent | 3 lệnh `search_menu` chạy song song (`elapsed_ms=150.5` < `450.0`), `total_menu_items=6` | PASS |
+| `A07-3` | Chạy song song read-only MCP tool trong subagent | 3 lệnh `search_menu` chạy song song (`elapsed_ms=150.6` < `450.0`), `total_menu_items=18` | PASS |
 
 ## 3. Log giao việc thực tế
 
 ```json
 {
   "parallel_subagents": {
-    "total_ms": 250.6,
+    "total_ms": 248.5,
     "sequential_baseline_ms": 410.0,
     "events": [
-      {"agent": "menu-advisor", "thread": "ThreadPoolExecutor-0_0", "start_ms": 10.0, "end_ms": 190.1},
-      {"agent": "restaurant-info-advisor", "thread": "ThreadPoolExecutor-0_1", "start_ms": 10.3, "end_ms": 190.4},
-      {"agent": "reservation-advisor", "thread": "MainThread", "start_ms": 196.8, "end_ms": 246.9}
+      {"agent": "menu-advisor", "thread": "ThreadPoolExecutor-0_0", "start_ms": 7.2, "end_ms": 187.4},
+      {"agent": "restaurant-info-advisor", "thread": "ThreadPoolExecutor-0_1", "start_ms": 7.5, "end_ms": 187.6},
+      {"agent": "reservation-advisor", "thread": "MainThread", "start_ms": 194.2, "end_ms": 244.4}
     ]
   },
   "parallel_read_tools": {
-    "total_menu_items": 6,
-    "elapsed_ms": 150.5,
+    "total_menu_items": 18,
+    "elapsed_ms": 150.6,
     "events": [
-      {"query": "khai vị", "thread": "ThreadPoolExecutor-1_0", "start_ms": 1.5, "end_ms": 151.6},
-      {"query": "lẩu", "thread": "ThreadPoolExecutor-1_1", "start_ms": 1.7, "end_ms": 151.9},
-      {"query": "đồ uống", "thread": "ThreadPoolExecutor-1_2", "start_ms": 1.9, "end_ms": 152.0}
+      {"query": "khai vị", "thread": "ThreadPoolExecutor-1_0", "start_ms": 1.5, "end_ms": 151.8},
+      {"query": "lẩu", "thread": "ThreadPoolExecutor-1_1", "start_ms": 1.8, "end_ms": 151.9},
+      {"query": "đồ uống", "thread": "ThreadPoolExecutor-1_2", "start_ms": 2.0, "end_ms": 152.1}
     ]
   }
 }

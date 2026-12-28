@@ -1,8 +1,8 @@
 {
   "suite": "tool_eval",
-  "timestamp": "2026-12-28T01:52:48.173277+00:00",
-  "total": 18,
-  "passed": 18,
+  "timestamp": "2026-12-28T06:57:37.520557+00:00",
+  "total": 20,
+  "passed": 20,
   "failed": 0,
   "pass_rate": 1.0,
   "cases": [
@@ -166,6 +166,24 @@
       "passed": true,
       "errors": [],
       "error_code": "CONFIRMATION_REQUIRED",
+      "decision": null
+    },
+    {
+      "id": "T-19",
+      "kind": "mcp",
+      "tool": "check_table_availability",
+      "passed": true,
+      "errors": [],
+      "error_code": "PAST_TIME",
+      "decision": null
+    },
+    {
+      "id": "T-20",
+      "kind": "mcp",
+      "tool": "create_reservation",
+      "passed": true,
+      "errors": [],
+      "error_code": "PAST_TIME",
       "decision": null
     }
   ]

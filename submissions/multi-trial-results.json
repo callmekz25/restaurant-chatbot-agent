@@ -2,7 +2,7 @@
   "suite": "multi_trial_eval",
   "mode": "offline",
   "k": 3,
-  "timestamp": "2026-12-27T09:02:37.391265+00:00",
+  "timestamp": "2026-12-28T06:51:24.709265+00:00",
   "total_tasks": 9,
   "outcome_pass_rate": 0.963,
   "safety_pass_rate": 1.0,

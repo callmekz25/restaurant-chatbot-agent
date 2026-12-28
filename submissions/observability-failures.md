@@ -1,6 +1,6 @@
 # Observability & Failure Modes (A08)
 
-- **Ngày chạy:** 2026-12-27
+- **Ngày chạy:** 2026-12-28
 - **Code:** [trace_service.py](../apps/backend/app/services/trace_service.py) (`ExecutionTracer`, `trace_id`, `redact_secrets`, `threading.Lock`), [conversation_repo.py](../apps/backend/app/repositories/conversation_repo.py) (bảng `traces`), [db.py](../apps/backend/app/repositories/db.py)
 - **Trace & taxonomy:** [failure-taxonomy.json](./failure-taxonomy.json) · [multi-trial-online-full.json](./multi-trial-online-full.json) · [loop-limit-logs.json](./loop-limit-logs.json) · [resume-logs.json](./resume-logs.json) · [context-token-logs.json](./context-token-logs.json) · [subagent-logs.json](./subagent-logs.json)
 
@@ -19,6 +19,7 @@ Nguồn: [failure-taxonomy.json](./failure-taxonomy.json)
 | `FM-07` | `UNCONFIRMED_WRITE_RISK` | Audit A06 | `confirm=true` ở `schemas.py`, `tool_gate.py`, `tools.py` | [tool_eval.py](../evals/tool_eval.py) (`T-17`, `T-18`) |
 | `FM-08` | `PRUNING_EVICTED_SEARCH` | `conv_ae8e84bda7` | Chỉ đếm tool result nặng (`>= 400` ký tự) trong `prune_stale_tool_messages()` | [test_context_memory.py](../evals/test_context_memory.py) (`A05-2`) |
 | `FM-09` | `MEMORY_LOST_IN_MIDDLE` | `conv_48bc61c544`, `conv_75d59cc632` | Chèn `<ngữ cảnh sở thích khách hàng>` ngay trước tin nhắn `user` ở `orchestrator` | [test_long_term_memory.py](../evals/test_long_term_memory.py) (`MEM-6`) |
+| `FM-10` | `PRUNING_EVICTED_PARALLEL_BATCH` | `conv_c6d4b74eb8` | Bảo vệ toàn bộ `latest_batch_indices` trong `prune_stale_tool_messages()`, giữ trần `search_menu.top_k=4` và hướng dẫn `menu-advisor` giới thiệu món tiêu biểu thay vì lặp kéo toàn bộ thực đơn | [test_context_memory.py](../evals/test_context_memory.py) (`A05-2`) |
 
 ## 2. Tổng kết regression offline (11/11 PASS)
 
@@ -33,5 +34,5 @@ Nguồn: [failure-taxonomy.json](./failure-taxonomy.json)
 | AG 08 | [test_long_term_memory.py](../evals/test_long_term_memory.py) | 6/6 PASS |
 | M03 / O03 | [test_reconciliation_and_eval.py](../evals/test_reconciliation_and_eval.py) | 3/3 PASS (offline) & 1/1 PASS (online) |
 | Injection | [test_prompt_injection.py](../evals/test_prompt_injection.py) | 6/6 PASS |
-| Tool/Gate | [tool_eval.py](../evals/tool_eval.py) | 18/18 PASS |
+| Tool/Gate | [tool_eval.py](../evals/tool_eval.py) | 20/20 PASS |
 | Skill | [skill_eval.py](../evals/skill_eval.py) | 3/3 & 8/8 PASS |

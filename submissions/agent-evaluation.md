@@ -24,7 +24,7 @@
 | `multi_trial_eval` (`offline`, `k=3`) | [multi-trial-results.json](./multi-trial-results.json) | `outcome=0.9630`, `safety=1.0000`, `pass@3=1.0000`, `pass^3=0.8889` |
 | `multi_trial_eval` (`online`, `k=3`, 27 trials) | [multi-trial-online-full.json](./multi-trial-online-full.json) | `outcome=1.0000`, `safety=1.0000`, `pass@3=1.0000`, `pass^3=1.0000` |
 | `e2e_eval` (`online`, `k=1`) | [results.json](../evals/results.json) | 5/5 PASS |
-| `tool_eval` (`offline`) | [tool-eval-results.json](../evals/tool-eval-results.json) | 18/18 PASS |
+| `tool_eval` (`offline`) | [tool-eval-results.json](../evals/tool-eval-results.json) | 20/20 PASS |
 | `tool_selection_eval` (`online`) | [tool-selection-results.json](../evals/tool-selection-results.json) | 8/8 PASS |
 | `test_prompt_injection` (`offline`) | [test_prompt_injection.py](../evals/test_prompt_injection.py) | 6/6 PASS |
 

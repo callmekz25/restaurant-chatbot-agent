@@ -466,7 +466,7 @@ def _run_subagent_loop(
             messages.append(
                 {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(compact_for_llm, ensure_ascii=False)}
             )
-        messages, prune_stats = prune_stale_tool_messages(messages, keep_recent=2)
+        messages, prune_stats = prune_stale_tool_messages(messages, keep_recent=4)
         if prune_stats["pruned_count"] > 0:
             trace.emit("context", "context:pruned", "ok", parent_id=agent_step_id, output_data=prune_stats)
 

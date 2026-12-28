@@ -10,7 +10,7 @@
   .venv/bin/python evals/test_runtime_modes.py --export
   ```
 
-## 1. Bảng kiểm thử chốt chặn (18/18 PASS)
+## 1. Bảng kiểm thử chốt chặn (20/20 PASS)
 
 Nguồn: [tool-eval-results.json](../evals/tool-eval-results.json), [runtime-mode-logs.json](./runtime-mode-logs.json)
 
@@ -28,6 +28,8 @@ Nguồn: [tool-eval-results.json](../evals/tool-eval-results.json), [runtime-mod
 | `T-16` | `tools.py` | Retry cùng `idempotency_key` chỉ thực thi 1 lần | — | `null` | PASS |
 | `T-17` | `tool_gate` | `create_reservation(confirm=false)` | `ask` | `CONFIRMATION_REQUIRED` | PASS |
 | `T-18` | `tools.py` | Gọi thẳng MCP `create_reservation(confirm=false)` | — | `CONFIRMATION_REQUIRED` | PASS |
+| `T-19` | `tools.py` | `check_table_availability` ở thời điểm quá khứ | — | `PAST_TIME` | PASS |
+| `T-20` | `tools.py` | `create_reservation` ở thời điểm quá khứ | — | `PAST_TIME` | PASS |
 
 ## 2. Log hành động bị chặn
 
