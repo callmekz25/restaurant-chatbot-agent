@@ -65,6 +65,17 @@ export const ReservationCard: React.FC<Props> = ({ card, isLatest, disabled, onQ
   const preorders = Array.isArray(card.preorders) ? card.preorders : [];
   const isPendingCancel = card.kind === 'reservation' && card.status === 'confirmed' && card.needs_confirmation;
   const isPendingBooking = card.kind === 'pending_booking' && card.needs_confirmation;
+  const isIncompletePending =
+    card.kind === 'pending_booking' &&
+    (!card.customer_name ||
+      !card.phone_number ||
+      !card.date_time ||
+      !card.party_size ||
+      !card.area ||
+      !(card.area in AREA_LABELS));
+  if (isIncompletePending) {
+    return null;
+  }
   const hasTotals =
     (typeof card.estimated_total_vnd === 'number' && card.estimated_total_vnd > 0) ||
     typeof card.deposit_required === 'boolean';

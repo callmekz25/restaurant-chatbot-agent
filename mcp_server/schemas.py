@@ -129,7 +129,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["party_size", "area", "preorders"],
+            "required": ["party_size", "area", "preorders", "customer_name", "phone_number"],
             "properties": {
                 "party_size": {
                     "type": "integer",
@@ -170,6 +170,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         },
                     },
                     "description": "Danh sách món đặt trước (không bắt buộc).",
+                },
+                "customer_name": {
+                    "type": ["string", "null"],
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Tên khách hàng nếu khách đã cung cấp (truyền null nếu chưa có).",
+                },
+                "phone_number": {
+                    "type": ["string", "null"],
+                    "minLength": 8,
+                    "maxLength": 20,
+                    "description": "Số điện thoại khách hàng nếu khách đã cung cấp (truyền null nếu chưa có).",
                 },
             },
         },

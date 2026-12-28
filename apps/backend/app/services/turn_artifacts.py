@@ -7,12 +7,30 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+_BOOKABLE_AREAS = ("quiet", "garden", "vip")
+
+
+def _cost_key(area: Any, party_size: Any) -> str | None:
+    area_s = str(area or "")
+    if area_s not in _BOOKABLE_AREAS:
+        return None
+    try:
+        guests = int(party_size)
+    except (TypeError, ValueError):
+        return None
+    return f"{area_s}:{guests}" if guests > 0 else None
+
+
+def _clean_str(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
 
 @dataclass
 class TurnArtifacts:
     reservation_card: dict[str, Any] | None = None
     _availability: dict[str, Any] = field(default_factory=dict)
-    _cost: dict[str, Any] = field(default_factory=dict)
+    _costs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    _customer: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any] | None:
         if not self.reservation_card:
@@ -24,18 +42,66 @@ class TurnArtifacts:
         return {
             "reservation_card": self.reservation_card,
             "_availability": dict(self._availability),
-            "_cost": dict(self._cost),
+            "_costs": {k: dict(v) for k, v in self._costs.items()},
+            "_customer": dict(self._customer),
         }
 
     @classmethod
     def from_snapshot(cls, data: dict[str, Any] | None) -> "TurnArtifacts":
         if not isinstance(data, dict):
             return cls()
+        raw_costs = data.get("_costs")
+        costs: dict[str, dict[str, Any]] = {}
+        if isinstance(raw_costs, dict):
+            costs = {str(k): dict(v) for k, v in raw_costs.items() if isinstance(v, dict)}
         return cls(
             reservation_card=data.get("reservation_card") if isinstance(data.get("reservation_card"), dict) else None,
             _availability=dict(data.get("_availability") or {}),
-            _cost=dict(data.get("_cost") or {}),
+            _costs=costs,
+            _customer=dict(data.get("_customer") or {}),
         )
+
+
+def _sync_pending_card(artifacts: TurnArtifacts) -> None:
+    """Build `pending_booking` card ONLY when all 5 required booking fields are verified."""
+    if artifacts.reservation_card is not None and artifacts.reservation_card.get("kind") != "pending_booking":
+        return
+
+    avail = artifacts._availability
+    area = str(avail.get("area") or "")
+    date_time = _clean_str(avail.get("date_time"))
+    party_size = avail.get("party_size")
+    customer_name = _clean_str(artifacts._customer.get("customer_name"))
+    phone_number = _clean_str(artifacts._customer.get("phone_number"))
+
+    if (
+        area not in _BOOKABLE_AREAS
+        or not date_time
+        or not isinstance(party_size, int)
+        or party_size <= 0
+        or not customer_name
+        or not phone_number
+    ):
+        # Never show an incomplete confirmation card (e.g. when user hasn't picked area/name/phone yet)
+        if artifacts.reservation_card and artifacts.reservation_card.get("kind") == "pending_booking":
+            artifacts.reservation_card = None
+        return
+
+    card: dict[str, Any] = {
+        "kind": "pending_booking",
+        "status": "need_confirm",
+        "needs_confirmation": True,
+        "customer_name": customer_name,
+        "phone_number": phone_number,
+        "date_time": date_time,
+        "party_size": party_size,
+        "area": area,
+        "deposit_required": bool(avail.get("deposit_required", False)),
+    }
+    key = _cost_key(area, party_size)
+    if key and key in artifacts._costs:
+        card.update(artifacts._costs[key])
+    artifacts.reservation_card = card
 
 
 def collect_post_tool(tool_name: str, result: Any, artifacts: TurnArtifacts) -> None:
@@ -46,29 +112,27 @@ def collect_post_tool(tool_name: str, result: Any, artifacts: TurnArtifacts) -> 
     if tool_name == "check_table_availability":
         if not result.get("available"):
             return
-        options = result.get("options") or []
         req_area = str(result.get("requested_area") or "")
-        area = req_area if req_area in ("quiet", "garden", "vip") else (options[0].get("area") if options else req_area)
+        # Never coerce "any" into options[0]; only treat explicit bookable area as selected
+        if req_area not in _BOOKABLE_AREAS:
+            return
         artifacts._availability = {
             "date_time": result.get("date_time"),
             "party_size": result.get("party_size"),
-            "area": area,
+            "area": req_area,
             "deposit_required": bool(result.get("deposit_required", False)),
         }
-        # Only build a pending booking card if no confirmed/cancelled order was already recorded this turn
-        if artifacts.reservation_card is None or artifacts.reservation_card.get("kind") == "pending_booking":
-            card = {
-                "kind": "pending_booking",
-                "status": "need_confirm",
-                "needs_confirmation": True,
-                **artifacts._availability,
-            }
-            if artifacts._cost:
-                card.update(artifacts._cost)
-            artifacts.reservation_card = card
+        _sync_pending_card(artifacts)
 
     elif tool_name == "estimate_booking_cost":
-        artifacts._cost = {
+        name = _clean_str(result.get("customer_name"))
+        phone = _clean_str(result.get("phone_number"))
+        if name:
+            artifacts._customer["customer_name"] = name
+        if phone:
+            artifacts._customer["phone_number"] = phone
+
+        cost_entry = {
             "preorders": result.get("preorders") or [],
             "food_subtotal_vnd": result.get("food_subtotal_vnd", 0),
             "vip_surcharge_vnd": result.get("vip_surcharge_vnd", 0),
@@ -76,14 +140,35 @@ def collect_post_tool(tool_name: str, result: Any, artifacts: TurnArtifacts) -> 
             "deposit_required": bool(result.get("deposit_required", False)),
             "deposit_amount_vnd": result.get("deposit_amount_vnd", 0),
         }
-        if artifacts.reservation_card and artifacts.reservation_card.get("kind") == "pending_booking":
-            artifacts.reservation_card.update(artifacts._cost)
+        key = _cost_key(result.get("area"), result.get("party_size"))
+        if key:
+            artifacts._costs[key] = cost_entry
+        _sync_pending_card(artifacts)
+
+    elif tool_name == "get_user_memory":
+        for item in result.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            k = item.get("key")
+            v = _clean_str(item.get("value"))
+            if k in ("customer_name", "phone_number") and v:
+                artifacts._customer[k] = v
+        _sync_pending_card(artifacts)
+
+    elif tool_name == "save_user_memory":
+        mem = result.get("memory") or {}
+        if isinstance(mem, dict):
+            k = mem.get("key")
+            v = _clean_str(mem.get("value"))
+            if k in ("customer_name", "phone_number") and v:
+                artifacts._customer[k] = v
+        _sync_pending_card(artifacts)
 
     elif tool_name == "create_reservation":
         saved = result.get("reservation") or {}
         if not saved:
             return
-        card = {
+        card: dict[str, Any] = {
             "kind": "booking",
             "status": "confirmed",
             "needs_confirmation": False,
@@ -98,9 +183,10 @@ def collect_post_tool(tool_name: str, result: Any, artifacts: TurnArtifacts) -> 
             "estimated_total_vnd": saved.get("estimated_total_vnd", 0),
             "deposit_required": bool(saved.get("deposit_required", False)),
         }
-        if artifacts._cost:
-            card["vip_surcharge_vnd"] = artifacts._cost.get("vip_surcharge_vnd", 0)
-            card["deposit_amount_vnd"] = artifacts._cost.get("deposit_amount_vnd", 0)
+        key = _cost_key(saved.get("area"), saved.get("party_size"))
+        if key and key in artifacts._costs:
+            card["vip_surcharge_vnd"] = artifacts._costs[key].get("vip_surcharge_vnd", 0)
+            card["deposit_amount_vnd"] = artifacts._costs[key].get("deposit_amount_vnd", 0)
         artifacts.reservation_card = card
 
     elif tool_name == "get_reservation":

@@ -25,7 +25,8 @@ Không dùng cho tư vấn thực đơn chi tiết, dị ứng hay combo — ph�
 1. **Đặt bàn mới (`reservation-guard`):**
    - Thu thập đủ thông tin bắt buộc: `date_time` (`YYYY-MM-DD HH:mm`), `party_size` (1–30), `area` (`quiet`, `garden`, `vip`), `customer_name`, và `phone_number`. Chỉ hỏi lại những mục còn thiếu.
    - Gợi ý khu vực phù hợp: `quiet` cho 2–6 khách, `vip` cho 6–20 khách, `garden` cho gia đình và nhóm đông.
-   - Gọi `check_table_availability` (và nạp `dietary-menu-advisor` để gọi `search_menu` trước nếu có món đặt trước).
+   - Gọi `check_table_availability` (và nạp `dietary-menu-advisor` để gọi `search_menu` trước nếu có món đặt trước). Khi đã có **đủ cả 5 thông tin bắt buộc** (đặc biệt khu vực cụ thể `quiet`/`garden`/`vip`, tên và SĐT), gọi thêm `estimate_booking_cost` kèm `customer_name` và `phone_number` để hệ thống hiển thị thẻ xác nhận đặt bàn chính xác.
+   - Nếu khách chưa cung cấp đủ thông tin hoặc chưa chọn khu vực cụ thể: chỉ kiểm tra bàn trống, giải đáp và hỏi lại phần còn thiếu; **không** gọi `estimate_booking_cost` với khu vực khách chưa chọn (chỉ nói ngắn gọn quy định cọc/phụ thu VIP nếu cần).
    - Nếu khách chưa xác nhận rõ ràng, **không gọi** `create_reservation`; trả về lời nhắc ngắn gọn để khách xác nhận (kèm tên/SĐT nếu chưa có trên thẻ, lưu ý cọc/phụ thu VIP nếu áp dụng). Sau khi khách đồng ý rõ ràng, gọi `create_reservation(confirm=true)`.
 2. **Hủy đơn (`reservation-guard`):**
    - Nếu khách cung cấp **mã đơn**: gọi `get_reservation` (truyền nguyên văn mã khách đưa). Nếu `NOT_FOUND`, **dừng ngay** (không gọi thêm `list_reservations`) và trả lời tự nhiên 1–2 câu: báo **không tìm thấy đơn đặt bàn với mã `<mã>`**, mời khách kiểm tra lại mã đơn, cung cấp **SĐT đã đặt**, hoặc liên hệ hotline `0909-123-456`.

@@ -206,14 +206,23 @@ def _tool_estimate_booking_cost(args: dict[str, Any]) -> ToolResult:
         }
         for p in preorders
     ]
-    return _ok(
-        preorders=compact_preorders,
-        food_subtotal_vnd=food_subtotal_vnd,
-        vip_surcharge_vnd=vip_surcharge_vnd,
-        estimated_total_vnd=estimated_total_vnd,
-        deposit_required=deposit_required,
-        deposit_amount_vnd=deposit_amount_vnd,
-    )
+    payload: dict[str, Any] = {
+        "area": area,
+        "party_size": party_size,
+        "preorders": compact_preorders,
+        "food_subtotal_vnd": food_subtotal_vnd,
+        "vip_surcharge_vnd": vip_surcharge_vnd,
+        "estimated_total_vnd": estimated_total_vnd,
+        "deposit_required": deposit_required,
+        "deposit_amount_vnd": deposit_amount_vnd,
+    }
+    raw_name = args.get("customer_name")
+    raw_phone = args.get("phone_number")
+    if isinstance(raw_name, str) and raw_name.strip():
+        payload["customer_name"] = raw_name.strip()
+    if isinstance(raw_phone, str) and raw_phone.strip():
+        payload["phone_number"] = raw_phone.strip()
+    return _ok(**payload)
 
 
 def _tool_create_reservation(args: dict[str, Any]) -> ToolResult:
