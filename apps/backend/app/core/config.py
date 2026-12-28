@@ -15,7 +15,8 @@ DATA_DIR = BACKEND_DIR / "data"
 ENV_PATH = REPO_ROOT / ".env"
 POLICY_DIR = REPO_ROOT / "policy"
 MENU_PATH = DATA_DIR / "menu.json"
-SQLITE_DB_PATH = DATA_DIR / "restaurant_bot.db"
+SQLITE_DB_PATH = Path(os.getenv("SQLITE_DB_PATH", str(DATA_DIR / "restaurant_bot.db"))).expanduser()
+SQLITE_JOURNAL_MODE = os.getenv("SQLITE_JOURNAL_MODE", "WAL").strip().upper() or "WAL"
 
 
 def _load_env_file() -> None:

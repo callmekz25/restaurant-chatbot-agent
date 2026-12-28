@@ -5,7 +5,7 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 
-from app.core.config import MENU_PATH, SQLITE_DB_PATH
+from app.core.config import MENU_PATH, SQLITE_DB_PATH, SQLITE_JOURNAL_MODE
 
 DEFAULT_SEATING_AREAS = (
     ("quiet", "Khu yên tĩnh", 3, 6),
@@ -28,9 +28,10 @@ DEFAULT_TABLES = (
 
 def connect() -> sqlite3.Connection:
     SQLITE_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(SQLITE_DB_PATH))
+    conn = sqlite3.connect(str(SQLITE_DB_PATH), timeout=30.0)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
+    mode = SQLITE_JOURNAL_MODE if SQLITE_JOURNAL_MODE in {"WAL", "DELETE", "TRUNCATE", "PERSIST", "MEMORY", "OFF"} else "WAL"
+    conn.execute(f"PRAGMA journal_mode={mode};")
     conn.execute("PRAGMA foreign_keys=ON;")
     return conn
 
