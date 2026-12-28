@@ -38,8 +38,8 @@ def _own_reservation(args: dict[str, Any]) -> tuple[dict[str, Any] | None, ToolR
     if item is None or item["conversation_id"] != args["conversation_id"]:
         return None, error_payload(
             "NOT_FOUND",
-            f"Không tìm thấy đơn đặt bàn '{res_id}' trong phiên này.",
-            f"Báo tự nhiên là không tìm thấy đơn đặt bàn với mã '{res_id}', mời khách cung cấp lại mã đơn hoặc liên hệ hotline {HOTLINE}. Không nêu định dạng/regex mã đơn nội bộ.",
+            f"Không tìm thấy đơn đặt bàn '{res_id}'.",
+            f"Dừng ngay (không gọi thêm list_reservations, không hỏi tên/SĐT/ngày giờ vì không có tool tra cứu theo các trường đó). Trả lời ngắn gọn 1–2 câu: không tìm thấy đơn đặt bàn với mã '{res_id}', mời khách kiểm tra lại mã hoặc liên hệ hotline {HOTLINE}. Không nhắc 'chưa hủy đơn', 'dữ liệu không thay đổi', 'phiên hội thoại' hay định dạng/regex mã đơn.",
             retryable=False,
         )
     return item, None
