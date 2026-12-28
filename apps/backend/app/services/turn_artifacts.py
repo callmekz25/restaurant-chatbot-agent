@@ -69,6 +69,7 @@ def collect_post_tool(tool_name: str, result: Any, artifacts: TurnArtifacts) -> 
 
     elif tool_name == "estimate_booking_cost":
         artifacts._cost = {
+            "preorders": result.get("preorders") or [],
             "food_subtotal_vnd": result.get("food_subtotal_vnd", 0),
             "vip_surcharge_vnd": result.get("vip_surcharge_vnd", 0),
             "estimated_total_vnd": result.get("estimated_total_vnd", 0),

@@ -10,6 +10,7 @@ from typing import Any
 from app.repositories.db import connect, now_iso
 
 DEFAULT_SLOT_MINUTES = 120
+_WEEKDAYS_VI = ("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
 
 
 def _parse_dt(value: str) -> datetime | None:
@@ -95,7 +96,8 @@ def check_availability(date_time: str, party_size: int, area: str) -> dict[str, 
                         "max_guests": max_guests,
                     }
                 )
-    return {
+    parsed_dt = _parse_dt(date_time)
+    result: dict[str, Any] = {
         "date_time": date_time,
         "party_size": party_size,
         "requested_area": area,
@@ -103,6 +105,9 @@ def check_availability(date_time: str, party_size: int, area: str) -> dict[str, 
         "options": options,
         "deposit_required": deposit_required_for(party_size, area),
     }
+    if parsed_dt is not None:
+        result["weekday"] = _WEEKDAYS_VI[parsed_dt.weekday()]
+    return result
 
 
 def create_reservation(

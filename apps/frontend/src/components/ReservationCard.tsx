@@ -227,7 +227,7 @@ export const ReservationCard: React.FC<Props> = ({ card, isLatest, disabled, onQ
                   type="button"
                   className="quick-action-btn secondary"
                   disabled={disabled}
-                  onClick={(e) => handleQuick(e, 'Tôi muốn chỉnh sửa lại thông tin đặt bàn.')}
+                  onClick={(e) => handleQuick(e, 'Tôi muốn chỉnh sửa lại thông tin trước khi chốt đặt bàn.')}
                 >
                   Chỉnh sửa
                 </button>
