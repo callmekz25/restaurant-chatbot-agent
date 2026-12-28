@@ -31,8 +31,10 @@ _CONVERSATION_ID = {
 }
 _RESERVATION_ID = {
     "type": "string",
-    "pattern": r"^RES-[A-Z0-9]{6,12}$",
-    "description": "Mã đơn đặt bàn định dạng RES-XXXXXX, ví dụ 'RES-A1B2C3'.",
+    "minLength": 1,
+    "maxLength": 64,
+    "pattern": r"^[a-zA-Z0-9_-]{1,64}$",
+    "description": "Mã đơn đặt bàn do khách cung cấp (truyền nguyên văn để tra cứu; không tự sửa hay đoán mã).",
 }
 _IDEMPOTENCY_KEY = {
     "type": ["string", "null"],

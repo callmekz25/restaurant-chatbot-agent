@@ -28,7 +28,8 @@ Không dùng cho tư vấn thực đơn chi tiết, dị ứng hay combo — ph�
    - Gọi `check_table_availability` (và nạp `dietary-menu-advisor` để gọi `search_menu` trước nếu có món đặt trước).
    - Nếu khách chưa xác nhận rõ ràng, **không gọi** `create_reservation`; trả về lời nhắc ngắn gọn để khách xác nhận (kèm tên/SĐT nếu chưa có trên thẻ, lưu ý cọc/phụ thu VIP nếu áp dụng). Sau khi khách đồng ý rõ ràng, gọi `create_reservation(confirm=true)`.
 2. **Hủy đơn (`reservation-guard`):**
-   - Tìm đơn trong phiên hiện tại bằng `get_reservation` hoặc `list_reservations`. Nếu có nhiều đơn `confirmed`, liệt kê ngắn gọn và hỏi khách chọn đơn nào.
+   - Tìm đơn trong phiên hiện tại bằng `get_reservation` (truyền nguyên văn mã khách đưa) hoặc `list_reservations`. Nếu có nhiều đơn `confirmed`, liệt kê ngắn gọn và hỏi khách chọn đơn nào.
+   - Nếu `NOT_FOUND` (mã không tồn tại, mã sai/bịa, hoặc thuộc phiên khác): trả lời tự nhiên rằng **không tìm thấy đơn đặt bàn với mã `<mã>`**, khẳng định chưa hủy đơn nào, rồi mời khách kiểm tra/cung cấp lại mã đơn (hoặc tên/SĐT trong phiên) hay liên hệ hotline `0909-123-456`. **Tuyệt đối không** nhắc quy tắc định dạng/độ dài/regex mã đơn nội bộ (ví dụ `RES-` + 6–12 ký tự).
    - Nếu đơn đã `cancelled`, báo lại cho khách và dừng.
    - Khi chưa có xác nhận rõ ràng, **không gọi** `cancel_reservation`; trả về bản tóm tắt đơn để orchestrator hỏi lại khách.
    - Sau khi khách đồng ý rõ ràng, gọi `cancel_reservation(confirm=true)` với đúng mã đơn đã kiểm chứng.

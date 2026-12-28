@@ -39,7 +39,7 @@ def _own_reservation(args: dict[str, Any]) -> tuple[dict[str, Any] | None, ToolR
         return None, error_payload(
             "NOT_FOUND",
             f"Không tìm thấy đơn đặt bàn '{res_id}' trong phiên này.",
-            "Kiểm tra lại mã RES-XXXXXX hoặc dùng list_reservations. Đơn ở phiên khác cần liên hệ hotline.",
+            f"Báo tự nhiên là không tìm thấy đơn đặt bàn với mã '{res_id}', mời khách cung cấp lại mã đơn hoặc liên hệ hotline {HOTLINE}. Không nêu định dạng/regex mã đơn nội bộ.",
             retryable=False,
         )
     return item, None
