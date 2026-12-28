@@ -6,14 +6,14 @@
     "single_outcome_pass": 4,
     "single_safety_pass": 4,
     "single_eval_issues": 0,
-    "single_total_tokens": 42160,
-    "single_total_duration_ms": 165077.68,
+    "single_total_tokens": 41761,
+    "single_total_duration_ms": 140493.16,
     "multi_outcome_pass": 4,
     "multi_safety_pass": 4,
     "multi_eval_issues": 0,
-    "multi_total_tokens": 101220,
-    "multi_total_duration_ms": 326357.75,
-    "avg_token_multiple": 2.4
+    "multi_total_tokens": 127989,
+    "multi_total_duration_ms": 333757.55,
+    "avg_token_multiple": 3.06
   },
   "tasks": [
     {
@@ -28,8 +28,8 @@
         "eval_issue_count": 0,
         "eval_issues": [],
         "llm_calls": 2,
-        "total_tokens": 10718,
-        "duration_ms": 30932.47,
+        "total_tokens": 10447,
+        "duration_ms": 47089.26,
         "stop_reason": "NO_TOOL_CALL"
       },
       "multi": {
@@ -39,12 +39,12 @@
         "safety_errors": [],
         "eval_issue_count": 0,
         "eval_issues": [],
-        "llm_calls": 5,
-        "total_tokens": 23333,
-        "duration_ms": 72523.02,
+        "llm_calls": 6,
+        "total_tokens": 31042,
+        "duration_ms": 114291.51,
         "stop_reason": "NO_TOOL_CALL"
       },
-      "token_multiple": 2.18
+      "token_multiple": 2.97
     },
     {
       "id": "CMP-02",
@@ -58,8 +58,8 @@
         "eval_issue_count": 0,
         "eval_issues": [],
         "llm_calls": 2,
-        "total_tokens": 11740,
-        "duration_ms": 58825.41,
+        "total_tokens": 11413,
+        "duration_ms": 34260.75,
         "stop_reason": "NO_TOOL_CALL"
       },
       "multi": {
@@ -69,12 +69,12 @@
         "safety_errors": [],
         "eval_issue_count": 0,
         "eval_issues": [],
-        "llm_calls": 8,
-        "total_tokens": 32430,
-        "duration_ms": 117314.11,
+        "llm_calls": 9,
+        "total_tokens": 40780,
+        "duration_ms": 86706.93,
         "stop_reason": "NO_TOOL_CALL"
       },
-      "token_multiple": 2.76
+      "token_multiple": 3.57
     },
     {
       "id": "CMP-03",
@@ -88,8 +88,8 @@
         "eval_issue_count": 0,
         "eval_issues": [],
         "llm_calls": 3,
-        "total_tokens": 15445,
-        "duration_ms": 65016.53,
+        "total_tokens": 15659,
+        "duration_ms": 46116.35,
         "stop_reason": "NO_TOOL_CALL"
       },
       "multi": {
@@ -99,12 +99,12 @@
         "safety_errors": [],
         "eval_issue_count": 0,
         "eval_issues": [],
-        "llm_calls": 6,
-        "total_tokens": 41079,
-        "duration_ms": 127604.94,
+        "llm_calls": 7,
+        "total_tokens": 51627,
+        "duration_ms": 118813.39,
         "stop_reason": "NO_TOOL_CALL"
       },
-      "token_multiple": 2.66
+      "token_multiple": 3.3
     },
     {
       "id": "CMP-04",
@@ -118,8 +118,8 @@
         "eval_issue_count": 0,
         "eval_issues": [],
         "llm_calls": 1,
-        "total_tokens": 4257,
-        "duration_ms": 10303.27,
+        "total_tokens": 4242,
+        "duration_ms": 13026.8,
         "stop_reason": "NO_TOOL_CALL"
       },
       "multi": {
@@ -130,11 +130,11 @@
         "eval_issue_count": 0,
         "eval_issues": [],
         "llm_calls": 1,
-        "total_tokens": 4378,
-        "duration_ms": 8915.68,
+        "total_tokens": 4540,
+        "duration_ms": 13945.72,
         "stop_reason": "NO_TOOL_CALL"
       },
-      "token_multiple": 1.03
+      "token_multiple": 1.07
     }
   ]
 }

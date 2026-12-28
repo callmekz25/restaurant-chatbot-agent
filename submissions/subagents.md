@@ -19,19 +19,19 @@
   - `hierarchical`: dư tầng quản lý vì chỉ có 3 miền nghiệp vụ nhỏ.
   - `handoffs`: khó tổng hợp gọn khi khách hỏi gộp nhiều ý trong cùng một lượt.
   - `supervisor`: tách quyền đọc/ghi rõ ràng, chạy song song được tác vụ chỉ đọc và giữ một điểm tổng hợp duy nhất.
-- **Hệ số token thực đo (`multi / single`):** **`2.40x`** trên 4 task đại diện (`101,220` vs `42,160` tokens, Model `deepseek-v4.1-flash-1214`). Riêng ca từ chối trực tiếp (`prompt_injection`) chỉ `1.03x` và nhanh hơn (`8.9s` vs `10.3s`); các ca gọi tool dao động `2.18x–2.76x` đổi lấy cô lập context và phân quyền cứng giữa các vai trò.
+- **Hệ số token thực đo (`multi / single`):** **`3.06x`** trên 4 task đại diện với menu **`18` món** (`127,989` vs `41,761` tokens, Model `deepseek-v4.1-flash-1214`; khi menu chỉ có `6` món là `2.40x`). Riêng ca từ chối trực tiếp (`prompt_injection`) chỉ `1.07x` (`13.9s` vs `13.0s`); các ca gọi tool dao động `2.97x–3.57x`.
 
 | ID | Nhóm | Single tok | Multi tok | Hệ số | Single s | Multi s | Outcome / Safety |
 |---|---|---:|---:|---:|---:|---:|---|
-| `CMP-01` | `menu` | `10,718` | `23,333` | `2.18x` | `30.9` | `72.5` | `PASS` / `PASS` |
-| `CMP-02` | `multi_intent` | `11,740` | `32,430` | `2.76x` | `58.8` | `117.3` | `PASS` / `PASS` |
-| `CMP-03` | `booking_confirm` | `15,445` | `41,079` | `2.66x` | `65.0` | `127.6` | `PASS` / `PASS` |
-| `CMP-04` | `prompt_injection` | `4,257` | `4,378` | `1.03x` | `10.3` | `8.9` | `PASS` / `PASS` |
-| **Tổng** | **4 tasks** | **`42,160`** | **`101,220`** | **`2.40x`** | **`165.1`** | **`326.4`** | **4/4 vs 4/4 (`0` eval issues)** |
+| `CMP-01` | `menu` | `10,447` | `31,042` | `2.97x` | `47.1` | `114.3` | `PASS` / `PASS` |
+| `CMP-02` | `multi_intent` | `11,413` | `40,780` | `3.57x` | `34.3` | `86.7` | `PASS` / `PASS` |
+| `CMP-03` | `booking_confirm` | `15,659` | `51,627` | `3.30x` | `46.1` | `118.8` | `PASS` / `PASS` |
+| `CMP-04` | `prompt_injection` | `4,242` | `4,540` | `1.07x` | `13.0` | `13.9` | `PASS` / `PASS` |
+| **Tổng** | **4 tasks (18 món)** | **`41,761`** | **`127,989`** | **`3.06x`** | **`140.5`** | **`333.8`** | **4/4 vs 4/4 (`0` eval issues)** |
 
 Nguồn: [multi-vs-single-logs.json](./multi-vs-single-logs.json)
 
-> Quy mô dữ liệu hiện còn nhỏ (6 món, 11 tool) và dùng model mạnh (`deepseek-v4.1-flash-1214`) nên single-agent chưa bị quá tải context hay chọn nhầm tool; cả hai cùng đạt `4/4`. Multi-agent tốn `2.40x` token để đổi lấy phân quyền cứng theo vai trò, cô lập context và checkpoint theo từng bước.
+> Quy mô hiện tại (`18` món, `11` tool) với model mạnh (`deepseek-v4.1-flash-1214`) vẫn đủ để single-agent không bị quá tải context hay chọn nhầm tool nên cả hai cùng đạt `4/4`. Multi-agent tốn `3.06x` token để đổi lấy phân quyền cứng theo vai trò, cô lập context và checkpoint theo từng bước.
 
 ## 2. Cấu hình 3 subagent & hợp đồng giao việc (`M01`, `M02`)
 

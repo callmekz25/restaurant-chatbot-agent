@@ -40,9 +40,8 @@ def now_iso() -> str:
 
 
 def _seed_menu_if_empty(conn: sqlite3.Connection) -> None:
-    """Seed bảng `menu_items` một lần từ `data/menu.json` khi bảng đang rỗng."""
-    count = conn.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0]
-    if count > 0 or not MENU_PATH.exists():
+    """Đồng bộ món từ `data/menu.json` vào `menu_items` bằng `INSERT OR IGNORE` (không ghi đè món đã có)."""
+    if not MENU_PATH.exists():
         return
     items = json.loads(MENU_PATH.read_text(encoding="utf-8"))
     conn.executemany(

@@ -141,5 +141,262 @@
     ],
     "preorder_recommended": false,
     "description": "Thức uống giải nhiệt cân bằng giữa vị chát dịu của trà đen ủ lạnh, hương thơm thanh mát của sả cây và vị chua ngọt tự nhiên từ cam vàng tươi cùng miếng đào ngâm giòn. Dung tích tiêu chuẩn 1 ly khoảng 420ml, dễ kết hợp với các món lẩu và món nướng; có thể tùy chỉnh lượng đường hoặc chọn không đá."
+  },
+  {
+    "item_id": "cha-gio-re-hai-san-01",
+    "name": "Chả giò rế hải sản",
+    "category": "Khai vị",
+    "price_vnd": 95000,
+    "servings": "6 cuốn",
+    "ingredients": [
+      "Tôm sú băm: 100g",
+      "Thịt cua biển: 60g",
+      "Mực ống thái hạt lựu: 60g",
+      "Khoai môn bào sợi: 80g",
+      "Bún tàu và nấm mèo: 50g",
+      "Bánh tráng rế: 6 lá",
+      "Sốt mayonnaise pha chanh ăn kèm: 50g"
+    ],
+    "options": [
+      "Đổi sốt mayonnaise sang nước mắm chua ngọt",
+      "Không hành tiêu"
+    ],
+    "preorder_recommended": false,
+    "description": "Chả giò rế chiên giòn rụm vàng ươm, nhân đầy đặn tôm, cua, mực hòa cùng khoai môn bùi thơm. Mỗi phần gồm 6 cuốn cắt đôi kèm xà lách và đồ chua, rất hợp làm món khai vị cho nhóm 2–4 người."
+  },
+  {
+    "item_id": "goi-ngo-sen-chay-01",
+    "name": "Gỏi ngó sen nấm tuyết (Chay)",
+    "category": "Khai vị",
+    "price_vnd": 85000,
+    "servings": "2-3 người",
+    "ingredients": [
+      "Ngó sen tươi: 180g",
+      "Nấm tuyết ngâm nở: 80g",
+      "Đậu hũ chiên thái sợi: 80g",
+      "Cà rốt và dưa leo bào sợi: 100g",
+      "Rau răm, húng lủi: 25g",
+      "Đậu phộng rang giã dập: 20g",
+      "Nước trộn gỏi chay chua ngọt: 60ml"
+    ],
+    "options": [
+      "Không cay",
+      "Không rắc đậu phộng"
+    ],
+    "preorder_recommended": false,
+    "description": "Món khai vị chay thanh mát, giòn sần sật từ ngó sen tươi và nấm tuyết, trộn sốt chua ngọt dịu nhẹ cùng đậu hũ chiên và rau thơm. Phù hợp mở vị trước các món lẩu nấm."
+  },
+  {
+    "item_id": "salad-rau-tron-dau-giam-01",
+    "name": "Salad rau trộn dầu giấm mè rang (Chay)",
+    "category": "Khai vị",
+    "price_vnd": 69000,
+    "servings": "2 người",
+    "ingredients": [
+      "Xà lách lô lô xanh và tím: 150g",
+      "Cà chua bi: 70g",
+      "Dưa leo Nhật: 80g",
+      "Bắp Mỹ luộc: 60g",
+      "Mè rang: 10g",
+      "Sốt dầu giấm táo chay: 45ml"
+    ],
+    "options": [
+      "Để sốt riêng",
+      "Ít dầu giấm"
+    ],
+    "preorder_recommended": false,
+    "description": "Đĩa salad rau củ tươi giòn, ít béo, dùng sốt dầu giấm táo và mè rang thơm nhẹ. Phù hợp cho khách ăn chay, ăn kiêng hoặc dùng kèm các món nướng đậm vị."
+  },
+  {
+    "item_id": "bo-luc-lac-khoai-tay-01",
+    "name": "Bò lúc lắc khoai tây chiên",
+    "category": "Món chính",
+    "price_vnd": 185000,
+    "servings": "2-3 người",
+    "ingredients": [
+      "Thăn nội bò Úc cắt vuông: 220g",
+      "Khoai tây chiên: 180g",
+      "Ớt chuông xanh và đỏ: 90g",
+      "Hành tây: 80g",
+      "Tỏi băm và bơ lạt: 25g",
+      "Sốt tiêu đen: 40ml"
+    ],
+    "options": [
+      "Không cay (ít tiêu)",
+      "Bò chín kỹ",
+      "Để sốt tiêu riêng"
+    ],
+    "preorder_recommended": false,
+    "description": "Thịt thăn bò Úc mềm mọng đảo lửa lớn cùng bơ tỏi, hành tây và ớt chuông giòn ngọt, ăn kèm khoai tây chiên nóng giòn. Có thể điều chỉnh mức độ chín và độ cay của tiêu theo khẩu vị."
+  },
+  {
+    "item_id": "ga-nuong-mat-ong-01",
+    "name": "Gà ta nướng mật ong lá chanh",
+    "category": "Món chính",
+    "price_vnd": 245000,
+    "servings": "3-4 người",
+    "ingredients": [
+      "Gà ta thả vườn nguyên con (nửa con lớn/nguyên con nhỏ): 900g",
+      "Mật ong hoa nhãn: 35ml",
+      "Sả băm và lá chanh: 30g",
+      "Tỏi và hành tím: 25g",
+      "Muối ớt xanh chanh: 50ml"
+    ],
+    "options": [
+      "Không cay",
+      "Chặt sẵn miếng vừa ăn",
+      "Muối tiêu chanh thay muối ớt xanh"
+    ],
+    "preorder_recommended": true,
+    "description": "Gà ta ướp mật ong, sả và lá chanh rồi nướng vàng óng da giòn, thịt chắc ngọt tự nhiên. Nên đặt trước 25–30 phút để bếp nướng mới đúng giờ khách tới bàn."
+  },
+  {
+    "item_id": "dau-hu-non-sot-nam-chay-01",
+    "name": "Đậu hũ non sốt nấm đông cô (Chay)",
+    "category": "Món chính",
+    "price_vnd": 99000,
+    "servings": "2-3 người",
+    "ingredients": [
+      "Đậu hũ non: 300g",
+      "Nấm đông cô tươi: 120g",
+      "Cải thìa luộc: 120g",
+      "Cà rốt tỉa hoa: 50g",
+      "Nước tương chay và dầu hào chay: 40ml",
+      "Gừng sợi: 10g"
+    ],
+    "options": [
+      "Không cay",
+      "Ít muối",
+      "Không hành gừng"
+    ],
+    "preorder_recommended": false,
+    "description": "Đậu hũ non chiên nhẹ lớp vỏ rồi om cùng sốt nấm đông cô sánh ngọt, dùng kèm cải thìa xanh giòn. Món chay mềm dễ ăn, rất hợp với người lớn tuổi, trẻ em hoặc gọi cùng cơm chiên chay."
+  },
+  {
+    "item_id": "com-chien-nam-hat-sen-chay-01",
+    "name": "Cơm chiên nấm hạt sen (Chay)",
+    "category": "Món chính",
+    "price_vnd": 105000,
+    "servings": "2-3 người",
+    "ingredients": [
+      "Cơm trắng hạt rời: 350g",
+      "Hạt sen tươi hấp chín: 80g",
+      "Nấm hương tươi thái hạt lựu: 70g",
+      "Đậu hũ chiên hạt lựu: 60g",
+      "Cà rốt và đậu Hà Lan: 70g",
+      "Nước tương chay và dầu mè: 25ml"
+    ],
+    "options": [
+      "Không cay",
+      "Ít muối",
+      "Không hành lá"
+    ],
+    "preorder_recommended": false,
+    "description": "Cơm chiên chay hạt tơi thơm nhẹ dầu mè, kết hợp hạt sen bùi béo, nấm hương và rau củ giòn ngọt. Không dùng trứng, tôm hay thịt nên phù hợp hoàn toàn cho thực khách ăn chay trường."
+  },
+  {
+    "item_id": "lau-ga-la-e-01",
+    "name": "Lẩu gà lá é Phú Yên",
+    "category": "Lẩu",
+    "price_vnd": 349000,
+    "servings": "3-4 người",
+    "ingredients": [
+      "Gà ta chặt miếng: 700g",
+      "Lá é tươi: 120g",
+      "Măng tươi thái lát: 200g",
+      "Nấm bào ngư trắng: 150g",
+      "Bún tươi ăn kèm: 300g",
+      "Ớt xiêm xanh: 15g",
+      "Nước dùng xương gà hầm: 1.500ml"
+    ],
+    "options": [
+      "Không cay (để ớt xiêm riêng)",
+      "Cay vừa",
+      "Cay nhiều"
+    ],
+    "preorder_recommended": true,
+    "description": "Nồi lẩu gà lá é thanh thơm đặc trưng, vị ngọt tự nhiên từ gà ta và măng tươi, thêm hương thơm nồng nhẹ của lá é. Bếp có thể tách riêng ớt xiêm xanh để phù hợp khách không ăn cay; nên đặt trước 15–20 phút."
+  },
+  {
+    "item_id": "che-khuc-bach-01",
+    "name": "Chè khúc bạch hạnh nhân",
+    "category": "Tráng miệng",
+    "price_vnd": 49000,
+    "servings": "1 chén",
+    "ingredients": [
+      "Khúc bạch phô mai và trà xanh: 120g",
+      "Nhãn lồng tách hạt: 45g",
+      "Hạnh nhân lát rang giòn: 15g",
+      "Nước đường phèn thanh: 150ml",
+      "Đá viên nhỏ: 60g"
+    ],
+    "options": [
+      "Ít ngọt",
+      "Không đá",
+      "Không rắc hạnh nhân"
+    ],
+    "preorder_recommended": false,
+    "description": "Món tráng miệng mát lạnh gồm viên khúc bạch mềm béo, nhãn lồng giòn ngọt và hạnh nhân rang thơm trong nước đường phèn thanh dịu. Có thể bỏ hạnh nhân nếu khách yêu cầu."
+  },
+  {
+    "item_id": "trai-cay-theo-mua-01",
+    "name": "Đĩa trái cây tươi theo mùa",
+    "category": "Tráng miệng",
+    "price_vnd": 89000,
+    "servings": "3-4 người",
+    "ingredients": [
+      "Dưa hấu đỏ: 200g",
+      "Thanh long trắng: 180g",
+      "Xoài chín: 150g",
+      "Ổi giòn: 120g",
+      "Muối ớt chanh ăn kèm: 20g"
+    ],
+    "options": [
+      "Không lấy muối ớt",
+      "Cắt nhỏ cho trẻ em"
+    ],
+    "preorder_recommended": false,
+    "description": "Đĩa trái cây tươi mát cắt sẵn trong ngày cho nhóm 3–4 người, phù hợp dùng tráng miệng nhẹ sau các món lẩu và nướng. Dùng hoàn toàn cho cả khách ăn chay."
+  },
+  {
+    "item_id": "nuoc-chanh-day-mat-ong-01",
+    "name": "Nước chanh dây mật ong",
+    "category": "Đồ uống",
+    "price_vnd": 42000,
+    "servings": "1 ly",
+    "ingredients": [
+      "Nước cốt chanh dây tươi: 60ml",
+      "Mật ong nguyên chất: 25ml",
+      "Nước lọc mát: 180ml",
+      "Đá viên: 140g"
+    ],
+    "options": [
+      "Ít ngọt",
+      "Không đá",
+      "Lọc bỏ hạt chanh dây"
+    ],
+    "preorder_recommended": false,
+    "description": "Thức uống chua ngọt dịu mát, giàu vitamin C, cân bằng vị béo sau bữa ăn. Dung tích khoảng 400ml mỗi ly; có thể lọc bỏ hạt hoặc điều chỉnh độ ngọt theo sở thích."
+  },
+  {
+    "item_id": "tra-vai-hoa-hong-01",
+    "name": "Trà vải hoa hồng",
+    "category": "Đồ uống",
+    "price_vnd": 49000,
+    "servings": "1 ly",
+    "ingredients": [
+      "Cốt trà ô long ủ lạnh: 150ml",
+      "Trái vải ngâm: 50g (3 trái)",
+      "Siro hoa hồng nhẹ: 15ml",
+      "Nước đường phèn: 15ml",
+      "Đá viên: 140g"
+    ],
+    "options": [
+      "Ít đường",
+      "Không đá",
+      "Đường bình thường"
+    ],
+    "preorder_recommended": false,
+    "description": "Trà ô long ủ lạnh thơm dịu hương hoa hồng kết hợp vị ngọt thanh của trái vải. Dung tích khoảng 420ml mỗi ly, phù hợp dùng lạnh cùng bữa tối."
   }
 ]
