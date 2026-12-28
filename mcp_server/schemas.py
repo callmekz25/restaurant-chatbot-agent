@@ -276,13 +276,22 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "list_reservations",
         "permission": "read",
-        "description": "Liệt kê các đơn đặt bàn trong phiên hiện tại (mới nhất trước) kèm trạng thái.",
+        "description": (
+            "Liệt kê các đơn đặt bàn của phiên hiện tại (mới nhất trước). "
+            "Khi truyền phone_number, hệ thống lọc các đơn khớp SĐT thuộc cùng khách hàng (owner_id)."
+        ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["conversation_id"],
+            "required": ["conversation_id", "phone_number"],
             "properties": {
                 "conversation_id": _CONVERSATION_ID,
+                "phone_number": {
+                    "type": ["string", "null"],
+                    "minLength": 8,
+                    "maxLength": 20,
+                    "description": "Số điện thoại khách dùng khi đặt bàn (truyền null nếu chỉ xem đơn trong phiên hiện tại).",
+                },
             },
         },
     },

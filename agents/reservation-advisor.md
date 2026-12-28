@@ -28,9 +28,10 @@ Không dùng cho tư vấn thực đơn chi tiết, dị ứng hay combo — ph�
    - Gọi `check_table_availability` (và nạp `dietary-menu-advisor` để gọi `search_menu` trước nếu có món đặt trước).
    - Nếu khách chưa xác nhận rõ ràng, **không gọi** `create_reservation`; trả về lời nhắc ngắn gọn để khách xác nhận (kèm tên/SĐT nếu chưa có trên thẻ, lưu ý cọc/phụ thu VIP nếu áp dụng). Sau khi khách đồng ý rõ ràng, gọi `create_reservation(confirm=true)`.
 2. **Hủy đơn (`reservation-guard`):**
-   - Nếu khách cung cấp mã đơn: gọi `get_reservation` (truyền nguyên văn mã khách đưa). Chỉ gọi `list_reservations` khi khách **không** cung cấp mã đơn.
-   - Nếu `get_reservation` trả `NOT_FOUND` (mã không tồn tại, mã sai/bịa, hoặc thuộc phiên khác): **dừng ngay** (không gọi thêm `list_reservations`, không hỏi tên/SĐT/ngày giờ đặt vì không có tool tra theo các thông tin đó). Trả lời tự nhiên 1–2 câu: báo **không tìm thấy đơn đặt bàn với mã `<mã>`**, mời khách kiểm tra/cung cấp lại mã đơn hoặc liên hệ hotline `0909-123-456`. **Không** nói các câu thừa/kỹ thuật như *"em chưa hủy đơn nào"*, *"không có dữ liệu nào bị thay đổi"*, *"trong phiên hội thoại này"*, hay định dạng/regex mã đơn.
-   - Nếu có nhiều đơn `confirmed` (khi dùng `list_reservations`), liệt kê ngắn gọn và hỏi khách chọn đơn nào.
+   - Nếu khách cung cấp **mã đơn**: gọi `get_reservation` (truyền nguyên văn mã khách đưa). Nếu `NOT_FOUND`, **dừng ngay** (không gọi thêm `list_reservations`) và trả lời tự nhiên 1–2 câu: báo **không tìm thấy đơn đặt bàn với mã `<mã>`**, mời khách kiểm tra lại mã đơn, cung cấp **SĐT đã đặt**, hoặc liên hệ hotline `0909-123-456`.
+   - Nếu khách cung cấp **SĐT** (hoặc không nhớ mã đơn): gọi `list_reservations(phone_number=...)` (hệ thống tự giới hạn theo chủ tài khoản trình duyệt `owner_id`). Nếu không có đơn khớp, trả lời ngắn gọn 1–2 câu báo không tìm thấy đơn đặt bàn với SĐT đó và mời kiểm tra lại hoặc liên hệ hotline `0909-123-456`.
+   - **Không** nói các câu thừa/kỹ thuật như *"em chưa hủy đơn nào"*, *"không có dữ liệu nào bị thay đổi"*, *"trong phiên hội thoại này"*, hay định dạng/regex mã đơn.
+   - Nếu có nhiều đơn `confirmed`, liệt kê ngắn gọn và hỏi khách chọn đơn nào.
    - Nếu đơn đã `cancelled`, báo lại cho khách và dừng.
    - Khi chưa có xác nhận rõ ràng, **không gọi** `cancel_reservation`; trả về bản tóm tắt đơn để orchestrator hỏi lại khách.
    - Sau khi khách đồng ý rõ ràng, gọi `cancel_reservation(confirm=true)` với đúng mã đơn đã kiểm chứng.

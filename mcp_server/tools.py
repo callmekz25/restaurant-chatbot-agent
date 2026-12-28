@@ -29,17 +29,22 @@ def _deposit_note(deposit_required: bool) -> str:
 
 
 def _own_reservation(args: dict[str, Any]) -> tuple[dict[str, Any] | None, ToolResult | None]:
-    """Trả `(đơn, None)` nếu đơn thuộc phiên hiện tại, ngược lại `(None, NOT_FOUND)`.
+    """Trả `(đơn, None)` nếu đơn thuộc phiên hiện tại hoặc cùng `owner_id`, ngược lại `(None, NOT_FOUND)`.
 
-    Đơn của phiên khác trả cùng lỗi với mã không tồn tại để tránh lộ thông tin và dò mã.
+    Đơn của người dùng khác trả cùng lỗi với mã không tồn tại để tránh lộ thông tin và dò mã.
     """
     res_id = str(args["reservation_id"])
+    conv_id = str(args["conversation_id"])
     item = reservation_repo.get_reservation(res_id)
-    if item is None or item["conversation_id"] != args["conversation_id"]:
+    same_conv = item is not None and item["conversation_id"] == conv_id
+    conv_owner = (conversation_repo.get_conversation_owner(conv_id) or "").strip() if item is not None and not same_conv else ""
+    res_owner = (reservation_repo.get_reservation_owner(res_id) or "").strip() if conv_owner else ""
+    same_owner = bool(conv_owner) and conv_owner == res_owner
+    if item is None or (not same_conv and not same_owner):
         return None, error_payload(
             "NOT_FOUND",
             f"Không tìm thấy đơn đặt bàn '{res_id}'.",
-            f"Dừng ngay (không gọi thêm list_reservations, không hỏi tên/SĐT/ngày giờ vì không có tool tra cứu theo các trường đó). Trả lời ngắn gọn 1–2 câu: không tìm thấy đơn đặt bàn với mã '{res_id}', mời khách kiểm tra lại mã hoặc liên hệ hotline {HOTLINE}. Không nhắc 'chưa hủy đơn', 'dữ liệu không thay đổi', 'phiên hội thoại' hay định dạng/regex mã đơn.",
+            f"Trả lời ngắn gọn 1–2 câu: không tìm thấy đơn đặt bàn với mã '{res_id}', mời khách kiểm tra lại mã đơn, cung cấp SĐT đã đặt (để tra bằng list_reservations với phone_number), hoặc liên hệ hotline {HOTLINE}. Không nhắc 'chưa hủy đơn', 'dữ liệu không thay đổi', 'phiên hội thoại' hay định dạng/regex mã đơn.",
             retryable=False,
         )
     return item, None
@@ -250,7 +255,14 @@ def _tool_get_reservation(args: dict[str, Any]) -> ToolResult:
 
 
 def _tool_list_reservations(args: dict[str, Any]) -> ToolResult:
-    items = reservation_repo.list_reservations(str(args["conversation_id"]))
+    conv_id = str(args["conversation_id"])
+    phone = args.get("phone_number")
+    owner_id = conversation_repo.get_conversation_owner(conv_id)
+    items = reservation_repo.list_reservations(
+        conv_id,
+        owner_id=owner_id,
+        phone_number=str(phone) if phone is not None else None,
+    )
     return _ok(count=len(items), reservations=items)
 
 

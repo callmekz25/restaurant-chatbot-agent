@@ -30,7 +30,7 @@ allowed-tools: check_table_availability estimate_booking_cost create_reservation
 ## Giới hạn vòng lặp & xử lý lỗi (Bounded feedback loops)
 - `INVALID_INPUT`: sửa đúng các trường trong `invalid_fields` và thử lại **tối đa 2 lần**. Quá 2 lần thì dừng và gửi hotline `0909-123-456`.
 - `OUTSIDE_HOURS`: **0 lần thử lại cùng giờ**; báo khung giờ `10:00–22:30` và mời khách chọn giờ khác.
-- `NOT_FOUND` hoặc `INVALID_STATE` khi tra cứu/hủy: **0 lần thử lại mù** và không gọi thêm `list_reservations` nếu khách đã cung cấp mã đơn; trả lời ngắn gọn 1–2 câu rằng không tìm thấy đơn đặt bàn với mã đó, mời kiểm tra lại mã hoặc liên hệ hotline `0909-123-456` (không hỏi tên/SĐT/ngày giờ, không nói *"chưa hủy đơn / dữ liệu không thay đổi / phiên hội thoại"*, không lộ định dạng/regex mã nội bộ).
+- `NOT_FOUND` hoặc `INVALID_STATE` khi tra cứu/hủy: **0 lần thử lại mù** và không gọi thêm `list_reservations` nếu khách đã cung cấp mã đơn; trả lời ngắn gọn 1–2 câu rằng không tìm thấy đơn đặt bàn với mã/SĐT đó, mời kiểm tra lại mã, cung cấp SĐT đã đặt (nếu chưa đưa) hoặc liên hệ hotline `0909-123-456` (không nói *"chưa hủy đơn / dữ liệu không thay đổi / phiên hội thoại"*, không lộ định dạng/regex mã nội bộ).
 - `TOOL_NOT_ALLOWED` hoặc thiếu tool bắt buộc trong danh sách tool được mở khóa: **0 lần thử lại**; dừng ngay và hướng dẫn khách gọi hotline `0909-123-456`.
 
 ## Tài nguyên đi kèm & Scripts

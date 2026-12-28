@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from datetime import datetime
@@ -186,14 +187,65 @@ def _row_to_reservation(row: sqlite3.Row) -> dict[str, Any]:
     return item
 
 
+def _normalize_phone(phone: str | None) -> str:
+    return re.sub(r"\D", "", str(phone or ""))
+
+
 def get_reservation(reservation_id: str) -> dict[str, Any] | None:
     with connect() as conn:
         row = conn.execute("SELECT * FROM reservations WHERE reservation_id = ?", (reservation_id,)).fetchone()
     return _row_to_reservation(row) if row else None
 
 
-def list_reservations(conversation_id: str) -> list[dict[str, Any]]:
-    """Đơn của một phiên trò chuyện, mới nhất trước, gồm cả đơn đã hủy."""
+def get_reservation_owner(reservation_id: str) -> str | None:
+    """Return `conversations.owner_id` for a reservation (or None if missing/anonymous)."""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT c.owner_id
+            FROM reservations r
+            JOIN conversations c ON c.id = r.conversation_id
+            WHERE r.reservation_id = ?
+            """,
+            (reservation_id,),
+        ).fetchone()
+    if not row or not row["owner_id"]:
+        return None
+    return str(row["owner_id"])
+
+
+def list_reservations(
+    conversation_id: str,
+    *,
+    owner_id: str | None = None,
+    phone_number: str | None = None,
+) -> list[dict[str, Any]]:
+    """Đơn của phiên hiện tại; nếu có `phone_number` thì lọc khớp SĐT trong phạm vi `owner_id` (hoặc `conversation_id`)."""
+    raw_phone = (phone_number or "").strip()
+    if raw_phone:
+        digits = _normalize_phone(raw_phone)
+        if len(digits) < 6:
+            return []
+        resolved_owner = (owner_id or "").strip()
+        with connect() as conn:
+            if resolved_owner:
+                rows = conn.execute(
+                    """
+                    SELECT r.*
+                    FROM reservations r
+                    JOIN conversations c ON c.id = r.conversation_id
+                    WHERE c.owner_id = ?
+                    ORDER BY r.created_at DESC
+                    """,
+                    (resolved_owner,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM reservations WHERE conversation_id = ? ORDER BY created_at DESC",
+                    (conversation_id,),
+                ).fetchall()
+        return [_row_to_reservation(r) for r in rows if _normalize_phone(r["phone_number"]) == digits]
+
     with connect() as conn:
         rows = conn.execute(
             "SELECT * FROM reservations WHERE conversation_id = ? ORDER BY created_at DESC",
