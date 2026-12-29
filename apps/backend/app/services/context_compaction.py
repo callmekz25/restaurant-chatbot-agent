@@ -10,6 +10,7 @@ Design principles:
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 
@@ -36,6 +37,13 @@ def _compact_menu_item(item: dict[str, Any]) -> dict[str, Any]:
     options = item.get("options")
     if isinstance(options, list) and options:
         out["options"] = options
+    if item.get("preorder_recommended"):
+        out["preorder_recommended"] = True
+        desc = str(item.get("description") or "").strip()
+        if desc:
+            lead = re.search(r"[^.;]*đặt trước[^.;]*", desc, re.IGNORECASE)
+            if lead:
+                out["preorder_note"] = lead.group(0).strip()
     return out
 
 

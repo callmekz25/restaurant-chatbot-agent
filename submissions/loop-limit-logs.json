@@ -28,7 +28,7 @@
       "stop_reason": "TIME_LIMIT_EXCEEDED",
       "error_code": "TIME_LIMIT_EXCEEDED",
       "wall_clock_limit_sec": 0.15,
-      "duration_ms": 211.19,
+      "duration_ms": 211.28,
       "llm_calls": 1,
       "reply": "Dạ hệ thống đã tạm dừng vì vượt giới hạn thời gian xử lý cho một lượt. Anh/chị vui lòng thử lại hoặc tiếp tục từ checkpoint giúp em ạ!"
     },
@@ -51,6 +51,11 @@
         "stop_reason": "EMPTY_RESPONSE",
         "error_code": "EMPTY_RESPONSE"
       }
+    },
+    "cost_tracking_inline": {
+      "estimated_cost_usd": 0.0157,
+      "price_per_1m_input_usd": 0.27,
+      "price_per_1m_output_usd": 1.1
     }
   }
 }

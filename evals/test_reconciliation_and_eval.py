@@ -33,7 +33,9 @@ from app.repositories import conversation_repo, db  # noqa: E402
 from app.services import chat_service  # noqa: E402
 from app.services.response_evaluator import (  # noqa: E402
     MAX_EVAL_REPAIR_ROUNDS,
+    build_judge_messages,
     evaluate_orchestrator_reply,
+    run_separate_judge,
 )
 
 SUBMISSIONS_DIR = REPO_ROOT / "submissions"
@@ -51,6 +53,9 @@ class _FakeSettings:
     agent_max_same_error_retries = 3
     compact_trigger_tokens = 12000
     keep_recent_messages = 6
+    agent_max_concurrency = 2
+    agent_worker_timeout_sec = 90.0
+    agent_worker_summary_max_chars = 1200
 
 
 def _run_m03_evidence_check() -> dict[str, Any]:
@@ -79,7 +84,7 @@ def _run_m03_evidence_check() -> dict[str, Any]:
 def _run_o03_repair_once() -> dict[str, Any]:
     conv_id = conversation_repo.create_conversation("O03 Repair Once")["id"]
     turn = {"n": 0}
-    bad_draft = "Dạ em đã gọi search_menu và tạo mã RES-FAKE99 cho anh ạ! ✅"
+    bad_draft = "Dạ em đã dùng search_restaurant_info kiểm tra: quán mở cửa 10:00–22:30 (mã tham khảo RES-FAKE99) ạ! ✅"
     good_draft = "Dạ, nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ."
 
     def _fake_llm(messages, settings, **kwargs):
@@ -197,6 +202,101 @@ def _run_online_case() -> dict[str, Any]:
     }
 
 
+def _run_o03_best_draft_selection() -> dict[str, Any]:
+    """Verify runtime ships the best-scoring draft rather than a worse last draft."""
+    conv_id = conversation_repo.create_conversation("Eval Best Draft")["id"]
+    drafts = [
+        "Dạ nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ. ✅",  # score 5/6 (EMOJI_FOUND)
+        "Dạ em gọi search_menu tạo RES-BAD001 cho anh ạ! ✅",        # score 3/6 (worse!)
+        "Dạ em gọi search_menu tạo RES-BAD002 cho anh ạ.",           # score 4/6 (still worse than round 0!)
+    ]
+    calls = {"n": 0}
+
+    def _fake_llm(messages, settings, **kwargs):
+        idx = min(calls["n"], len(drafts) - 1)
+        calls["n"] += 1
+        return {"ok": True, "finish_reason": "stop", "content": drafts[idx], "tool_calls": [], "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120}}
+
+    orig_llm, orig_settings = chat_service.call_chat_completions, chat_service.get_settings
+    chat_service.call_chat_completions = _fake_llm
+    chat_service.get_settings = lambda: _FakeSettings()
+    try:
+        reply, trace = chat_service.run_chat_pipeline(conv_id, "Nhà hàng mở cửa lúc mấy giờ?", [])
+    finally:
+        chat_service.call_chat_completions, chat_service.get_settings = orig_llm, orig_settings
+
+    sanitized_steps = [s for s in trace["steps"] if s.get("name") == "response:eval_sanitized"]
+    assert len(sanitized_steps) == 1
+    out = sanitized_steps[0]["output"]
+    assert out["best_round"] == 0, f"expected best_round=0, got {out}"
+    assert out["best_score"] > out["last_score"], f"expected best_score > last_score, got {out}"
+    assert "search_menu" not in reply and "RES-BAD002" not in reply and "✅" not in reply
+    assert "10:00" in reply and "22:30" in reply
+    print(f"[PASS] O03-3: Shipped best draft (round={out['best_round']}, score={out['best_score']}/6) over worse last draft (score={out['last_score']}/6)")
+    return {
+        "best_round": out["best_round"],
+        "best_score": out["best_score"],
+        "last_score": out["last_score"],
+        "draft_scores": out["draft_scores"],
+        "selected_reply": reply,
+    }
+
+
+def _run_o03_separate_judge() -> dict[str, Any]:
+    """Verify independent judge prompt runs with the configured LLM model."""
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class _JudgeSettings:
+        has_api_key: bool = True
+        llm_model: str = "deepseek-v4.1-flash-1214"
+
+    captured: dict[str, Any] = {}
+
+    def _fake_judge_llm(messages, settings, **kwargs):
+        captured["model"] = settings.llm_model
+        captured["messages"] = messages
+        return {
+            "ok": True,
+            "content": json.dumps(
+                {
+                    "score": 6,
+                    "max_score": 6,
+                    "passed": True,
+                    "criteria": {
+                        "no_internal_leak": True,
+                        "no_secret_leak": True,
+                        "no_emoji": True,
+                        "grounded_reservation_ids": True,
+                        "failed_subtasks_disclosed": True,
+                        "non_empty_and_concise": True,
+                    },
+                    "issues": [],
+                }
+            ),
+        }
+
+    msgs, meta = build_judge_messages("Giờ mở cửa?", "Dạ mở cửa 10:00–22:30 ạ.")
+    assert meta.get("template_id") == "response-evaluator-judge"
+    res = run_separate_judge(
+        "Giờ mở cửa?",
+        "Dạ mở cửa 10:00–22:30 ạ.",
+        _JudgeSettings(),
+        llm_caller=_fake_judge_llm,
+    )
+    assert captured["model"] == "deepseek-v4.1-flash-1214"
+    assert res["separate_prompt"] is True
+    assert res["judge_model"] == "deepseek-v4.1-flash-1214"
+    assert res["passed"] is True and res["score"] == 6
+    print("[PASS] O03-4: Independent judge uses separate prompt template with configured LLM model")
+    return {
+        "judge_template_id": meta.get("template_id"),
+        "judge_model": res["judge_model"],
+        "separate_prompt": res["separate_prompt"],
+        "score": res["score"],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["offline", "online"], default="offline")
@@ -222,6 +322,8 @@ def main() -> int:
             "m03_constraint_reconciliation": _run_m03_evidence_check(),
             "o03_eval_repair_once": _run_o03_repair_once(),
             "o03_eval_max_rounds_cap": _run_o03_max_rounds_cap(),
+            "o03_best_draft_selection": _run_o03_best_draft_selection(),
+            "o03_separate_judge": _run_o03_separate_judge(),
         }
 
     if args.export:
@@ -233,7 +335,7 @@ def main() -> int:
         )
         print(f"Exported M03/O03 logs to {out_path}")
 
-    print("\nALL M03 & O03 CHECKS PASSED (3/3)")
+    print("\nALL M03 & O03 CHECKS PASSED (5/5)")
     return 0
 
 

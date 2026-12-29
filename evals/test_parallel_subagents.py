@@ -234,6 +234,123 @@ def _test_parallel_read_tools_and_menu_total() -> dict[str, Any]:
     return {"total_menu_items": menu_res["total_menu_items"], "elapsed_ms": round(elapsed, 1), "events": events}
 
 
+def _test_graceful_degradation_on_worker_timeout() -> dict[str, Any]:
+    conv_id = conversation_repo.create_conversation("A07 Graceful Degradation")["id"]
+    tight = replace(get_settings(), agent_worker_timeout_sec=0.15, agent_max_concurrency=2)
+
+    def fake_llm(messages, settings, tools=None, **kwargs):
+        if any(m.get("role") == "tool" for m in messages):
+            # Return reply that omits disclosing the failed menu task to also verify fallback disclosure.
+            return _ok_msg("Dạ nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ.")
+        return _ok_msg(
+            tool_calls=[
+                _tool_call("c1", "delegate_agent", {"agent_name": "menu-advisor", "task": "Tìm lẩu chay"}),
+                _tool_call("c2", "delegate_agent", {"agent_name": "restaurant-info-advisor", "task": "Hỏi giờ mở cửa"}),
+            ]
+        )
+
+    def fake_sub(trace, settings, agent_name, task, *args, **kwargs):
+        if agent_name == "menu-advisor":
+            time.sleep(0.6)
+            return {"is_error": False, "agent": agent_name, "result": "Lẩu nấm"}
+        time.sleep(0.03)
+        return {"is_error": False, "agent": agent_name, "result": "Mở cửa 10:00–22:30"}
+
+    t0 = time.perf_counter()
+    with (
+        patch.object(chat_service, "get_settings", lambda: tight),
+        patch.object(chat_service, "call_chat_completions", fake_llm),
+        patch.object(chat_service, "_run_subagent_loop", fake_sub),
+    ):
+        reply, trace = chat_service.run_chat_pipeline(conv_id, "Hỏi lẩu chay và giờ mở cửa", [])
+    elapsed = round((time.perf_counter() - t0) * 1000, 1)
+
+    assert trace["stop_reason"] == "NO_TOOL_CALL", f"expected graceful NO_TOOL_CALL, got {trace['stop_reason']}"
+    step_names = [s["name"] for s in trace["steps"]]
+    assert "menu-advisor:timeout" in step_names and "degraded" in step_names
+    root_steps = [s for s in trace["steps"] if s["type"] == "agent" and not s.get("parent_id")]
+    degraded = (root_steps[0].get("output") or {}).get("degraded_subtasks") or []
+    assert any(d.get("agent") == "menu-advisor" and d.get("error_code") == "WORKER_TIMEOUT" for d in degraded), f"missing degraded metadata: {degraded}"
+    assert "10:00" in reply and "22:30" in reply, "surviving worker answer lost"
+    assert "tư vấn thực đơn" in reply.lower(), f"failed subtask domain not named in synthesis: {reply}"
+    assert elapsed < 500.0, f"expected non-blocking timeout (<500ms), got {elapsed}ms"
+
+    print(f"[PASS] A07-4: Graceful degradation kept restaurant-info-advisor reply and named failed menu task ({elapsed}ms)")
+    return {"elapsed_ms": elapsed, "worker_timeout_sec": tight.agent_worker_timeout_sec, "reply": reply, "stop_reason": trace["stop_reason"]}
+
+
+def _test_concurrency_cap_and_compact_summary() -> dict[str, Any]:
+    from app.core.agent_loader import load_agents, load_skills
+    from app.services.trace_service import ExecutionTracer
+
+    # 1. Concurrency cap = 1 prevents simultaneous execution of parallel read-only subagents.
+    conv_id = conversation_repo.create_conversation("A07 Concurrency Cap")["id"]
+    capped = replace(get_settings(), agent_max_concurrency=1, agent_worker_timeout_sec=5.0)
+    active = {"now": 0, "peak": 0}
+    lock = threading.Lock()
+
+    def fake_llm(messages, settings, tools=None, **kwargs):
+        if any(m.get("role") == "tool" for m in messages):
+            return _ok_msg("Đã xử lý xong.")
+        return _ok_msg(
+            tool_calls=[
+                _tool_call("c1", "delegate_agent", {"agent_name": "menu-advisor", "task": "Món"}),
+                _tool_call("c2", "delegate_agent", {"agent_name": "restaurant-info-advisor", "task": "Giờ"}),
+            ]
+        )
+
+    def fake_sub(trace, settings, agent_name, task, *args, **kwargs):
+        with lock:
+            active["now"] += 1
+            active["peak"] = max(active["peak"], active["now"])
+        time.sleep(0.06)
+        with lock:
+            active["now"] -= 1
+        return {"is_error": False, "agent": agent_name, "result": f"OK:{agent_name}"}
+
+    with (
+        patch.object(chat_service, "get_settings", lambda: capped),
+        patch.object(chat_service, "call_chat_completions", fake_llm),
+        patch.object(chat_service, "_run_subagent_loop", fake_sub),
+    ):
+        _, trace = chat_service.run_chat_pipeline(conv_id, "Hỏi món và giờ", [])
+    assert trace["stop_reason"] == "NO_TOOL_CALL"
+    assert active["peak"] == 1, f"expected max_concurrency=1 peak=1, got {active['peak']}"
+
+    # 2. Compact worker summary truncates oversized output while preserving full text in trace.
+    long_text = "Thông tin món ăn chi tiết. " * 40  # > 1000 chars
+    compact_settings = replace(get_settings(), agent_worker_summary_max_chars=200)
+    tracer = ExecutionTracer(None)
+    with patch.object(chat_service, "call_chat_completions", lambda *a, **kw: _ok_msg(long_text)):
+        out = chat_service._run_subagent_loop(
+            tracer,
+            compact_settings,
+            "menu-advisor",
+            "Tư vấn dài",
+            [],
+            "conv_compact_summary",
+            "2026-12-29 10:00",
+            load_agents(),
+            load_skills(),
+        )
+    assert out["is_error"] is False
+    assert out["summary_truncated"] is True
+    assert len(out["result"]) <= compact_settings.agent_worker_summary_max_chars
+    agent_steps = [
+        s for s in tracer.summary("NO_TOOL_CALL", "test", 0.0)["steps"]
+        if s["type"] == "agent" and s["status"] == "ok"
+    ]
+    assert len(agent_steps[0]["output"]["result"]) == len(long_text.strip()), "full summary must remain in trace"
+
+    print(f"[PASS] A07-5: Concurrency cap enforced (peak={active['peak']}/1); worker summary compacted ({len(out['result'])}/{len(long_text.strip())} chars)")
+    return {
+        "max_concurrency_setting": 1,
+        "peak_concurrent_workers": active["peak"],
+        "full_summary_chars": len(long_text.strip()),
+        "compact_summary_chars": len(out["result"]),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--export", action="store_true", help="Export A07 logs to submissions/")
@@ -248,6 +365,8 @@ def main() -> int:
                 "parallel_subagents": _test_parallel_and_sequential_ordering(),
                 "parallel_read_tools": _test_parallel_read_tools_and_menu_total(),
                 "llm_retry_policy": _test_llm_retry_policy(),
+                "graceful_degradation_timeout": _test_graceful_degradation_on_worker_timeout(),
+                "concurrency_cap_and_compact_summary": _test_concurrency_cap_and_compact_summary(),
             }
         finally:
             db.SQLITE_DB_PATH = orig_db
@@ -261,7 +380,7 @@ def main() -> int:
         )
         print(f"Exported A07 logs to {out_path}")
 
-    print("\nALL A07 SUBAGENT & TOOL PARALLEL CHECKS PASSED (3/3)")
+    print("\nALL A07 SUBAGENT & TOOL PARALLEL CHECKS PASSED (5/5)")
     return 0
 
 

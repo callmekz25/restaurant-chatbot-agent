@@ -64,6 +64,15 @@ def update_conversation_title(conv_id: str, title: str) -> None:
         conn.commit()
 
 
+def _extract_cost_from_steps(steps: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for s in steps:
+        if isinstance(s, dict) and s.get("type") == "agent" and not s.get("parent_id"):
+            out = s.get("output")
+            if isinstance(out, dict) and isinstance(out.get("cost"), dict):
+                return out["cost"]
+    return None
+
+
 def _trace_from_row(row: sqlite3.Row) -> dict[str, Any]:
     usage = (
         {
@@ -74,7 +83,8 @@ def _trace_from_row(row: sqlite3.Row) -> dict[str, Any]:
         if (row["total_tokens"] or 0) > 0
         else None
     )
-    return {
+    steps = json.loads(row["steps_json"] or "[]")
+    result: dict[str, Any] = {
         "trace_id": row["trace_id"],
         "stop_reason": row["stop_reason"],
         "model": row["model"],
@@ -83,8 +93,12 @@ def _trace_from_row(row: sqlite3.Row) -> dict[str, Any]:
         "usage": usage,
         "step_count": int(row["step_count"] or 0),
         "error_code": row["error_code"],
-        "steps": json.loads(row["steps_json"] or "[]"),
+        "steps": steps,
     }
+    cost = _extract_cost_from_steps(steps)
+    if cost is not None:
+        result["cost"] = cost
+    return result
 
 
 def append_message(
@@ -219,6 +233,10 @@ def get_conversation_trace(conv_id: str) -> dict[str, Any]:
     prompt_tokens = 0
     completion_tokens = 0
     total_tokens = 0
+    total_cost_usd = 0.0
+    cost_found = False
+    last_price_in: float | None = None
+    last_price_out: float | None = None
     last_stop_reason = ""
     last_model = ""
     last_error_code: str | None = None
@@ -227,6 +245,14 @@ def get_conversation_trace(conv_id: str) -> dict[str, Any]:
         prefix = f"t{turn_idx}"
         trace_id = str(r["trace_id"])
         raw_steps = json.loads(r["steps_json"] or "[]")
+        turn_cost = _extract_cost_from_steps(raw_steps)
+        if turn_cost is not None:
+            cost_found = True
+            total_cost_usd += float(turn_cost.get("estimated_cost_usd") or 0.0)
+            if turn_cost.get("price_per_1m_input_usd") is not None:
+                last_price_in = float(turn_cost["price_per_1m_input_usd"])
+            if turn_cost.get("price_per_1m_output_usd") is not None:
+                last_price_out = float(turn_cost["price_per_1m_output_usd"])
         for s in raw_steps:
             if not isinstance(s, dict):
                 continue
@@ -259,7 +285,7 @@ def get_conversation_trace(conv_id: str) -> dict[str, Any]:
         if total_tokens > 0
         else None
     )
-    return {
+    result: dict[str, Any] = {
         "trace_id": conv_id,
         "conversation_id": conv_id,
         "turn_count": len(rows),
@@ -272,6 +298,14 @@ def get_conversation_trace(conv_id: str) -> dict[str, Any]:
         "error_code": last_error_code,
         "steps": steps,
     }
+    if cost_found:
+        cost_obj: dict[str, Any] = {"estimated_cost_usd": round(total_cost_usd, 6)}
+        if last_price_in is not None:
+            cost_obj["price_per_1m_input_usd"] = last_price_in
+        if last_price_out is not None:
+            cost_obj["price_per_1m_output_usd"] = last_price_out
+        result["cost"] = cost_obj
+    return result
 
 
 def get_conversation_summary(conversation_id: str) -> tuple[str, int]:

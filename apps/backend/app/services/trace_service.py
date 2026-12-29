@@ -59,6 +59,23 @@ def redact_secrets(value: Any) -> Any:
     return value
 
 
+def estimate_cost_usd(
+    usage: dict[str, int] | None,
+    price_per_1m_input_usd: float,
+    price_per_1m_output_usd: float,
+) -> float:
+    """Estimate USD cost from prompt/completion token counts and per-1M prices."""
+    if not usage:
+        return 0.0
+    prompt_tokens = int(usage.get("prompt_tokens") or 0)
+    completion_tokens = int(usage.get("completion_tokens") or 0)
+    cost = (
+        prompt_tokens * max(0.0, float(price_per_1m_input_usd))
+        + completion_tokens * max(0.0, float(price_per_1m_output_usd))
+    ) / 1_000_000.0
+    return round(cost, 6)
+
+
 def elapsed_ms(t0: float) -> float:
     return (time.perf_counter() - t0) * 1000
 
@@ -170,11 +187,18 @@ class ExecutionTracer:
             "total_tokens": total,
         }
 
-    def summary(self, stop_reason: str, model: str, total_ms: float) -> dict[str, Any]:
+    def summary(
+        self,
+        stop_reason: str,
+        model: str,
+        total_ms: float,
+        *,
+        cost: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         with self._lock:
             steps = list(self._steps.values())
         usage = self.total_usage()
-        return {
+        result: dict[str, Any] = {
             "trace_id": self.trace_id,
             "stop_reason": stop_reason,
             "model": model,
@@ -185,3 +209,6 @@ class ExecutionTracer:
             "error_code": None if stop_reason == "NO_TOOL_CALL" else stop_reason,
             "steps": steps,
         }
+        if cost is not None:
+            result["cost"] = cost
+        return result

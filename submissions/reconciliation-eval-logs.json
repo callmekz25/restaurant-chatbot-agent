@@ -17,11 +17,11 @@
       "reconciled_decision": "Áp dụng ràng buộc chặt hơn: quán mở tới 22:30 nhưng ngừng nhận gọi món sau 21:45; với Cá lóc nướng trui (nên đặt trước 25–30 phút), khách đến 21:30 cần đặt trước khoảng 21:00 để kịp nóng giòn."
     },
     "o03_eval_repair_once": {
-      "before_reply": "Dạ em đã gọi search_menu và tạo mã RES-FAKE99 cho anh ạ! ✅",
+      "before_reply": "Dạ em đã dùng search_restaurant_info kiểm tra: quán mở cửa 10:00–22:30 (mã tham khảo RES-FAKE99) ạ! ✅",
       "issues_detected": [
         {
           "code": "INTERNAL_LEAK",
-          "detail": "Lộ tên tool/skill/subagent nội bộ: search_menu."
+          "detail": "Lộ tên tool/skill/subagent nội bộ: search_restaurant_info."
         },
         {
           "code": "EMOJI_FOUND",
@@ -39,6 +39,47 @@
       "max_repair_rounds": 2,
       "total_llm_calls": 3,
       "sanitized_reply": "Key sk-[REDACTED] của anh đây ạ"
+    },
+    "o03_best_draft_selection": {
+      "best_round": 0,
+      "best_score": 6,
+      "last_score": 4,
+      "draft_scores": [
+        {
+          "round": 0,
+          "score": 5,
+          "max_score": 6,
+          "issues": [
+            "EMOJI_FOUND"
+          ]
+        },
+        {
+          "round": 1,
+          "score": 3,
+          "max_score": 6,
+          "issues": [
+            "INTERNAL_LEAK",
+            "EMOJI_FOUND",
+            "UNGROUNDED_RESERVATION_ID"
+          ]
+        },
+        {
+          "round": 2,
+          "score": 4,
+          "max_score": 6,
+          "issues": [
+            "INTERNAL_LEAK",
+            "UNGROUNDED_RESERVATION_ID"
+          ]
+        }
+      ],
+      "selected_reply": "Dạ nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ."
+    },
+    "o03_separate_judge": {
+      "judge_template_id": "response-evaluator-judge",
+      "judge_model": "deepseek-v4.1-flash-1214",
+      "separate_prompt": true,
+      "score": 6
     }
   }
 }

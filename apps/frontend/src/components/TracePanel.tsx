@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ExecutionTrace, StepType, TokenUsage, TraceStep } from '../types';
+import { CostInfo, ExecutionTrace, StepType, TokenUsage, TraceStep } from '../types';
 
 interface Props {
   trace: ExecutionTrace | null;
@@ -23,12 +23,48 @@ const TYPE_LABELS: Record<string, string> = {
   db: 'DB',
 };
 
-function formatStepName(name: string): string {
+function formatStepName(step: TraceStep): string {
+  const name = step.name;
+  const out = step.output as Record<string, unknown> | null | undefined;
   const llmWithAgent = name.match(/^llm:([^:]+):turn_(\d+)$/);
   if (llmWithAgent) return `${llmWithAgent[1]} · lượt ${llmWithAgent[2]}`;
   const llmOrch = name.match(/^llm:turn_(\d+)$/);
   if (llmOrch) return `orchestrator · lượt ${llmOrch[1]}`;
+  const llmRepair = name.match(/^llm:eval_repair_(\d+)$/);
+  if (llmRepair) return `eval_repair · vòng ${llmRepair[1]}`;
+  if (name.endsWith(':timeout')) return `${name.slice(0, -8)} · timeout`;
+  if (name === 'degraded' || name === 'graceful_degradation') {
+    const ag = typeof out?.agent === 'string' ? out.agent : '';
+    return ag ? `${ag} · fallback` : 'fallback';
+  }
+  if (name === 'budget:exceeded') return String(out?.error_code ?? 'budget_exceeded');
+  if (name === 'response:eval') {
+    return typeof out?.score === 'number' && typeof out?.max_score === 'number'
+      ? `response:eval · ${out.score}/${out.max_score}`
+      : 'response:eval';
+  }
+  if (name === 'response:eval_passed') return 'response:eval · passed';
+  if (name === 'response:eval_sanitized') return 'response:eval · sanitized';
+  if (name === 'checkpoint:paused') return 'checkpoint · paused';
+  if (name === 'checkpoint:resumed') return 'checkpoint · resumed';
   return name.replace(/^(?:llm|mcp|gate):/, '');
+}
+
+function getStepPill(step: TraceStep): { label: string; tone: '' | 'pill-error' | 'pill-warn' } {
+  const name = step.name;
+  if (name.endsWith(':timeout')) return { label: 'TIMEOUT', tone: 'pill-error' };
+  if (name === 'degraded' || name === 'graceful_degradation') return { label: 'FALLBACK', tone: 'pill-warn' };
+  if (name === 'budget:exceeded') return { label: 'BUDGET', tone: 'pill-error' };
+  if (name === 'checkpoint:paused') return { label: 'PAUSED', tone: 'pill-error' };
+  if (name === 'checkpoint:resumed') return { label: 'RESUME', tone: '' };
+  if (name === 'response:eval') return { label: 'EVAL', tone: 'pill-error' };
+  if (name === 'response:eval_sanitized') return { label: 'EVAL', tone: 'pill-warn' };
+  if (name === 'response:eval_passed') return { label: 'EVAL', tone: '' };
+  const label = TYPE_LABELS[step.type] ?? step.type.toUpperCase();
+  if (step.status === 'error' || step.status === 'blocked') {
+    return { label, tone: 'pill-error' };
+  }
+  return { label, tone: '' };
 }
 
 function formatArgs(inp: Record<string, unknown> | null | undefined): string {
@@ -40,16 +76,65 @@ function formatArgs(inp: Record<string, unknown> | null | undefined): string {
     .join(', ');
 }
 
-function getStepSubtitle(step: TraceStep, byId: Map<string, TraceStep>): string | null {
+function getStepSubtitle(step: TraceStep): string | null {
   const inp = step.input as Record<string, unknown> | null | undefined;
   const out = step.output as Record<string, unknown> | null | undefined;
-  const parentName = step.parent_id ? byId.get(step.parent_id)?.name : null;
+
+  if (step.name.endsWith(':timeout')) {
+    const t = typeof out?.timeout_sec === 'number' ? `${out.timeout_sec}s` : '';
+    const code = typeof out?.error_code === 'string' ? out.error_code : 'WORKER_TIMEOUT';
+    return [code, t].filter(Boolean).join(' · ');
+  }
+
+  if (step.name === 'degraded' || step.name === 'graceful_degradation') {
+    const code = typeof out?.error_code === 'string' ? out.error_code : '';
+    const domain = typeof out?.domain_label === 'string' ? out.domain_label : '';
+    return [code, domain].filter(Boolean).join(' · ') || null;
+  }
+
+  if (step.name === 'budget:exceeded') {
+    return typeof out?.error_code === 'string' ? out.error_code : null;
+  }
+
+  if (step.name === 'checkpoint:paused') {
+    const reason = typeof out?.pause_reason === 'string' ? out.pause_reason : '';
+    const progress =
+      typeof out?.done === 'number' && typeof out?.total === 'number'
+        ? `${out.done}/${out.total} bước`
+        : '';
+    return [reason, progress].filter(Boolean).join(' · ') || null;
+  }
+
+  if (step.name === 'checkpoint:resumed') {
+    const skipped = Array.isArray(out?.skipped_steps) ? out.skipped_steps.length : 0;
+    return skipped > 0 ? `bỏ qua ${skipped} bước đã xong` : 'tiếp tục từ checkpoint';
+  }
+
+  if (step.name === 'response:eval') {
+    const issues = Array.isArray(out?.issues)
+      ? (out.issues as Array<{ code?: string }>).map((i) => i.code).filter(Boolean)
+      : [];
+    return issues.length > 0 ? issues.join(', ') : null;
+  }
+
+  if (step.name === 'response:eval_passed' || step.name === 'response:eval_sanitized') {
+    const bestRound = typeof out?.best_round === 'number' ? `vòng ${out.best_round}` : '';
+    const score =
+      typeof out?.best_score === 'number' && typeof out?.max_score === 'number'
+        ? `${out.best_score}/${out.max_score}`
+        : '';
+    return [bestRound, score].filter(Boolean).join(' · ') || null;
+  }
 
   if (step.type === 'llm') {
     const parts: string[] = [];
-    if (parentName) parts.push(`Agent: ${parentName}`);
     if (typeof inp?.reasoning_effort === 'string' && inp.reasoning_effort) {
       parts.push(`effort: ${inp.reasoning_effort}`);
+    }
+    if (step.status === 'error' && typeof out?.error_code === 'string') {
+      const detail = typeof out?.error === 'string' ? out.error.split(':')[0] : out.error_code;
+      parts.push(`lỗi: ${detail}`);
+      return parts.join(' · ');
     }
     const calls = Array.isArray(out?.tool_calls)
       ? (out.tool_calls as Array<{ name?: string }>).map((c) => `${c.name}()`).filter(Boolean)
@@ -63,28 +148,87 @@ function getStepSubtitle(step: TraceStep, byId: Map<string, TraceStep>): string 
   }
 
   if (step.type === 'skill') {
-    const who = parentName ? `${parentName} · ` : '';
-    return `${who}gọi load_skill("${step.name}")`;
+    return `gọi load_skill("${step.name}")`;
   }
 
   if (step.type === 'tool') {
     const fnName = step.name.replace(/^(?:mcp|gate):/, '');
-    const who = parentName ? `${parentName} · ` : '';
     if (out?.is_error && typeof out.error_code === 'string') {
-      return `${who}gọi ${fnName}() → lỗi: ${out.error_code}`;
+      return `gọi ${fnName}() → lỗi: ${out.error_code}`;
     }
     const argStr = formatArgs(inp);
-    return `${who}gọi ${fnName}(${argStr})`.slice(0, 100);
+    return `gọi ${fnName}(${argStr})`.slice(0, 100);
   }
 
   if (step.type === 'agent') {
     if (step.name === 'orchestrator') {
       return typeof out?.validation === 'string' ? out.validation : null;
     }
-    return `orchestrator · gọi delegate_agent("${step.name}")`;
+    if (step.status === 'error' && typeof out?.error_code === 'string') {
+      return `gọi delegate_agent("${step.name}") → lỗi: ${out.error_code}`;
+    }
+    return `gọi delegate_agent("${step.name}")`;
   }
 
   return null;
+}
+
+function formatCost(cost: CostInfo): string {
+  const val = Number(cost.estimated_cost_usd ?? 0);
+  return `$${val.toFixed(val < 0.01 ? 4 : 3)}`;
+}
+
+function costTooltip(cost: CostInfo): string {
+  return `Chi phí ước tính: $${Number(cost.estimated_cost_usd ?? 0).toFixed(6)}`;
+}
+
+function readCostInfo(trace: ExecutionTrace | null, steps: TraceStep[]): CostInfo | null {
+  if (trace?.cost && typeof trace.cost.estimated_cost_usd === 'number') {
+    return trace.cost;
+  }
+  let sum = 0;
+  let found = false;
+  let priceIn: number | undefined;
+  let priceOut: number | undefined;
+  for (const s of steps) {
+    if (s.type !== 'agent' || s.parent_id) continue;
+    const out = s.output as Record<string, unknown> | undefined;
+    const c = out?.cost as CostInfo | undefined;
+    if (c && typeof c.estimated_cost_usd === 'number') {
+      found = true;
+      sum += c.estimated_cost_usd;
+      if (typeof c.price_per_1m_input_usd === 'number') priceIn = c.price_per_1m_input_usd;
+      if (typeof c.price_per_1m_output_usd === 'number') priceOut = c.price_per_1m_output_usd;
+    }
+  }
+  if (!found) return null;
+  return {
+    estimated_cost_usd: Number(sum.toFixed(6)),
+    price_per_1m_input_usd: priceIn,
+    price_per_1m_output_usd: priceOut,
+  };
+}
+
+function getStepCost(step: TraceStep, usage: TokenUsage | null, pricing: CostInfo | null): CostInfo | null {
+  if (step.output && typeof step.output === 'object') {
+    const out = step.output as Record<string, unknown>;
+    const c = out.cost as CostInfo | undefined;
+    if (c && typeof c.estimated_cost_usd === 'number') {
+      return c;
+    }
+  }
+  if (!usage || !pricing) return null;
+  const priceIn = pricing.price_per_1m_input_usd ?? 0;
+  const priceOut = pricing.price_per_1m_output_usd ?? 0;
+  if (priceIn <= 0 && priceOut <= 0) return null;
+  const est =
+    ((usage.prompt_tokens ?? 0) * priceIn + (usage.completion_tokens ?? 0) * priceOut) /
+    1_000_000;
+  return {
+    estimated_cost_usd: Number(est.toFixed(6)),
+    price_per_1m_input_usd: priceIn,
+    price_per_1m_output_usd: priceOut,
+  };
 }
 
 function formatDuration(ms: number): string {
@@ -239,18 +383,23 @@ export const TracePanel: React.FC<Props> = ({
   }, [trace, isStreaming, liveSteps]);
 
   const steps = useMemo(
-    () => rawSteps.filter((s) => ALLOWED_TYPES.includes(s.type)),
+    () =>
+      rawSteps.filter(
+        (s) =>
+          ALLOWED_TYPES.includes(s.type) ||
+          s.name === 'checkpoint:paused' ||
+          s.name === 'checkpoint:resumed'
+      ),
     [rawSteps]
   );
 
-  const stepMap = useMemo(() => {
-    const m = new Map<string, TraceStep>();
-    for (const s of rawSteps) m.set(s.step_id, s);
-    return m;
-  }, [rawSteps]);
-
   const totalUsage = useMemo(
     () => sumLlmUsage(rawSteps) ?? readUsage(trace?.usage),
+    [trace, rawSteps]
+  );
+
+  const totalCost = useMemo(
+    () => readCostInfo(trace, rawSteps),
     [trace, rawSteps]
   );
 
@@ -332,6 +481,17 @@ export const TracePanel: React.FC<Props> = ({
                     </span>
                   </>
                 )}
+                {totalCost && (
+                  <>
+                    <span className="summary-dot">·</span>
+                    <span
+                      className="summary-cost"
+                      title={costTooltip(totalCost)}
+                    >
+                      {formatCost(totalCost)}
+                    </span>
+                  </>
+                )}
               </span>
             ) : (
               'Quá trình xử lý'
@@ -367,10 +527,12 @@ export const TracePanel: React.FC<Props> = ({
         <div className="trace-content">
           <div className="step-list">
             {steps.map((step, idx) => {
-              const label = TYPE_LABELS[step.type] ?? step.type.toUpperCase();
+              const pill = getStepPill(step);
               const isRootAgent = step.type === 'agent' && step.name === 'orchestrator';
               const stepUsage = getStepUsage(step) ?? (isRootAgent ? readUsage(step.usage) : null);
-              const subtitle = getStepSubtitle(step, stepMap);
+              const stepCost = getStepCost(step, stepUsage, totalCost);
+              const subtitle = getStepSubtitle(step);
+              const isErr = step.status === 'error' || step.status === 'blocked';
               const showTurnDivider =
                 step.turn != null && (idx === 0 || steps[idx - 1].turn !== step.turn);
 
@@ -393,9 +555,9 @@ export const TracePanel: React.FC<Props> = ({
                   <div className="step-row">
                   <div className="step-main" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%' }}>
-                      <span className="type-pill">{label}</span>
+                      <span className={`type-pill${pill.tone ? ` ${pill.tone}` : ''}`}>{pill.label}</span>
                       <span className="step-name" title={step.name}>
-                        {formatStepName(step.name)}
+                        {formatStepName(step)}
                       </span>
                     </div>
                     {subtitle && (
@@ -426,7 +588,7 @@ export const TracePanel: React.FC<Props> = ({
                           }}
                         >
                           <span
-                            style={{ color: '#16a34a' }}
+                            style={{ color: isErr ? '#dc2626' : '#16a34a' }}
                             title={`Thời gian thực thi: ${formatDuration(step.duration_ms)}`}
                           >
                             {formatDuration(step.duration_ms)}
@@ -437,6 +599,14 @@ export const TracePanel: React.FC<Props> = ({
                               title={usageTooltip(stepUsage)}
                             >
                               {formatTokens(stepUsage)}
+                            </span>
+                          )}
+                          {stepCost && (
+                            <span
+                              style={{ color: '#0f766e' }}
+                              title={costTooltip(stepCost)}
+                            >
+                              {formatCost(stepCost)}
                             </span>
                           )}
                         </div>

@@ -90,6 +90,11 @@ Copy `../../.env.example` to `../../.env` at the repository root and configure:
 | `AGENT_TOKEN_BUDGET_PER_RUN` | `80000` | Per-run token budget cap |
 | `AGENT_WALL_CLOCK_SEC` | `240` | Per-run wall-clock timeout (seconds) |
 | `AGENT_MAX_SAME_ERROR_RETRIES` | `3` | No-progress identical error retry cap |
+| `AGENT_MAX_CONCURRENCY` | `2` | Parallel read-only subagent/tool concurrency cap |
+| `AGENT_WORKER_TIMEOUT_SEC` | `90` | Per-worker timeout for parallel subagents (seconds) |
+| `AGENT_WORKER_SUMMARY_MAX_CHARS` | `1200` | Compact summary cap returned from worker to orchestrator |
+| `LLM_PRICE_PER_1M_INPUT_USD` | `0.27` | Reference input token price (USD / 1M) for trace cost display |
+| `LLM_PRICE_PER_1M_OUTPUT_USD` | `1.10` | Reference output token price (USD / 1M) for trace cost display |
 | `MAX_AGENT_TURNS` | `5` | Orchestrator turn cap |
 | `MAX_SUBAGENT_TURNS` | `5` | Subagent turn cap |
 

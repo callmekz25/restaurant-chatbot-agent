@@ -1,10 +1,16 @@
-export type StepType = 'agent' | 'skill' | 'tool' | 'guardrail' | 'hook' | 'rag' | 'llm' | 'db';
+export type StepType = 'agent' | 'skill' | 'tool' | 'guardrail' | 'hook' | 'rag' | 'llm' | 'db' | 'plan' | 'context';
 export type StepStatus = 'running' | 'ok' | 'blocked' | 'error';
 
 export interface TokenUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
   total_tokens?: number;
+}
+
+export interface CostInfo {
+  estimated_cost_usd: number;
+  price_per_1m_input_usd?: number;
+  price_per_1m_output_usd?: number;
 }
 
 export interface TraceStep {
@@ -31,6 +37,7 @@ export interface ExecutionTrace {
   total_duration_ms: number;
   total_tokens?: number | null;
   usage?: TokenUsage | null;
+  cost?: CostInfo | null;
   step_count: number;
   error_code?: string | null;
   steps: TraceStep[];

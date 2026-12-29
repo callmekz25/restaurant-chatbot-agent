@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from datetime import datetime
 from typing import Any
 
@@ -48,12 +48,15 @@ from app.services.plan_state import (
 )
 from app.services.response_evaluator import (
     MAX_EVAL_REPAIR_ROUNDS,
-    evaluate_orchestrator_reply,
+    domain_label_for_agent,
+    ensure_failed_subtask_disclosure,
     format_eval_feedback,
+    is_better_draft,
     sanitize_reply,
+    score_orchestrator_reply,
 )
 from app.services.tool_gate import GateContext, MEMORY_TOOL_AGENTS, MEMORY_TOOLS, authorize_and_execute
-from app.services.trace_service import ExecutionTracer, StepCallback, elapsed_ms
+from app.services.trace_service import ExecutionTracer, StepCallback, elapsed_ms, estimate_cost_usd
 from app.services.turn_artifacts import TurnArtifacts, collect_post_tool
 
 FALLBACK_REPLY = (
@@ -88,6 +91,19 @@ def _reply_for_stop_reason(stop_reason: str) -> str:
     return STOP_REASON_MESSAGES.get(stop_reason, FALLBACK_REPLY)
 
 
+def _compute_cost_info(usage: dict[str, int] | None, settings: Settings) -> dict[str, Any] | None:
+    """Compute estimated USD cost metadata for trace display."""
+    price_in = max(0.0, float(getattr(settings, "llm_price_per_1m_input_usd", 0.0)))
+    price_out = max(0.0, float(getattr(settings, "llm_price_per_1m_output_usd", 0.0)))
+    if price_in <= 0.0 and price_out <= 0.0:
+        return None
+    return {
+        "estimated_cost_usd": estimate_cost_usd(usage, price_in, price_out),
+        "price_per_1m_input_usd": price_in,
+        "price_per_1m_output_usd": price_out,
+    }
+
+
 def _check_run_budget(trace: ExecutionTracer, settings: Settings, deadline: float | None) -> str | None:
     """Return a stop_reason if total token budget or wall-clock deadline has been exceeded."""
     usage = trace.total_usage()
@@ -104,6 +120,45 @@ def _remaining_timeout(settings: Settings, deadline: float | None) -> float:
         return float(settings.llm_timeout_sec)
     remaining = max(0.5, deadline - time.perf_counter())
     return min(float(settings.llm_timeout_sec), remaining)
+
+
+def _worker_timeout_sec(settings: Settings) -> float:
+    return max(0.05, float(getattr(settings, "agent_worker_timeout_sec", 90.0)))
+
+
+def _max_concurrency(settings: Settings) -> int:
+    return max(1, min(8, int(getattr(settings, "agent_max_concurrency", 2))))
+
+
+def _worker_deadline(settings: Settings, run_deadline: float | None) -> float:
+    own = time.perf_counter() + _worker_timeout_sec(settings)
+    return min(run_deadline, own) if run_deadline is not None else own
+
+
+def _compact_worker_summary(text: str, settings: Settings) -> str:
+    """Enforce a compact summary cap returned from worker to orchestrator (full text stays in trace)."""
+    max_chars = max(100, int(getattr(settings, "agent_worker_summary_max_chars", 1200)))
+    cleaned = (text or "").strip()
+    if len(cleaned) <= max_chars:
+        return cleaned
+    marker = " ... [rút gọn]"
+    return cleaned[: max(0, max_chars - len(marker))].rstrip() + marker
+
+
+def _format_failed_subtasks_note(failed_subtasks: list[dict[str, Any]]) -> dict[str, Any]:
+    lines = [
+        f"- {it['domain_label']} (mã lỗi: {it['error_code']}): {it['message']}"
+        for it in failed_subtasks
+    ]
+    return {
+        "role": "system",
+        "content": (
+            "[Lưu ý suy giảm duyên dáng — một số nhánh tác vụ không hoàn tất]\n"
+            + "\n".join(lines)
+            + "\nHãy trả lời đầy đủ dựa trên kết quả các nhánh đã thành công và **nêu rõ phần tác vụ chưa hoàn tất** "
+            "một cách tự nhiên cho khách (không lộ tên agent/tool nội bộ), kèm gợi ý thử lại hoặc hotline 0909-123-456."
+        ),
+    }
 ROUTE_REASONING_EFFORT: dict[str, str] = {
     "orchestrator": "high",
     "restaurant-info-advisor": "medium",
@@ -354,11 +409,13 @@ def _run_subagent_loop(
         tool_calls = llm_res.get("tool_calls") or []
         if not tool_calls:
             summary = (llm_res.get("content") or "").strip()
+            compact_summary = _compact_worker_summary(summary, settings)
             payload = {
                 "is_error": False,
                 "agent": agent_name,
                 "loaded_skills": list(loaded_skills),
-                "result": summary,
+                "result": compact_summary,
+                "summary_truncated": len(compact_summary) < len(summary),
             }
             if collected_decisions:
                 payload["decisions"] = collected_decisions
@@ -366,7 +423,7 @@ def _run_subagent_loop(
                 "agent", agent_name, "ok", elapsed_ms(t0),
                 step_id=agent_step_id, parent_id=parent_id,
                 input_data={"task": task},
-                output_data={"loaded_skills": list(loaded_skills), "result": summary},
+                output_data={"loaded_skills": list(loaded_skills), "result": summary, "summary_chars": len(compact_summary)},
             )
             return payload
 
@@ -418,7 +475,7 @@ def _run_subagent_loop(
                 t_args = _parse_args(tc_item.get("function", {}).get("arguments", "{}"))
                 return authorize_and_execute(parallel_gate_ctx, t_name, t_args)
 
-            with ThreadPoolExecutor(max_workers=min(len(parallel_tool_indices), 8)) as pool:
+            with ThreadPoolExecutor(max_workers=min(len(parallel_tool_indices), _max_concurrency(settings))) as pool:
                 futs = {i: pool.submit(_exec_read_tool, tool_calls[i]) for i in parallel_tool_indices}
                 for i, fut in futs.items():
                     prefetched_tool_results[i] = fut.result()
@@ -547,17 +604,26 @@ def _run_llm_loop(
     artifacts: TurnArtifacts | None = None,
     stop_after_steps: int | None = None,
     deadline: float | None = None,
+    degraded_out: list[dict[str, Any]] | None = None,
 ) -> tuple[str, str, str | None, PlanState | None]:
     """Orchestrator loop: delegates exclusively via `delegate_agent`, checkpoints plan state, and replies in Markdown."""
     tools = [build_delegate_tool(list(agents))] if agents else None
     plan: PlanState | None = None
     executed_steps = 0
     worker_results: list[dict[str, Any]] = []
+    failed_subtasks: list[dict[str, Any]] = []
     history_context_text = " ".join(str(m.get("content") or "") for m in history) + f" {user_goal}"
 
     for turn in range(1, settings.max_agent_turns + 1):
         budget_stop = _check_run_budget(trace, settings, deadline)
         if budget_stop is not None:
+            trace.emit(
+                "guardrail",
+                "budget:exceeded",
+                "error",
+                parent_id=root_id,
+                output_data={"error_code": budget_stop, "usage": trace.total_usage()},
+            )
             if plan is not None:
                 plan.pause(budget_stop, artifacts.snapshot() if artifacts is not None else {})
                 save_plan(plan)
@@ -601,30 +667,41 @@ def _run_llm_loop(
         if not tool_calls:
             reply, stop_reason, validation = _finalize_text_reply(llm_res)
             if stop_reason == "NO_TOOL_CALL":
-                eval_issues = evaluate_orchestrator_reply(reply, worker_results, context_text=history_context_text)
+                best_reply = reply
+                best_eval = score_orchestrator_reply(
+                    reply,
+                    worker_results,
+                    context_text=history_context_text,
+                    failed_subtasks=failed_subtasks,
+                )
+                best_round = 0
+                draft_scores: list[dict[str, Any]] = [
+                    {"round": 0, "score": best_eval["score"], "max_score": best_eval["max_score"], "issues": [i["code"] for i in best_eval["issues"]]}
+                ]
                 repair_round = 0
-                while eval_issues:
+                current_reply = reply
+                current_eval = best_eval
+                while not current_eval["passed"]:
                     trace.emit(
                         "guardrail",
                         "response:eval",
                         "error",
                         parent_id=root_id,
-                        output_data={"round": repair_round, "issues": eval_issues},
+                        output_data={
+                            "round": repair_round,
+                            "score": current_eval["score"],
+                            "max_score": current_eval["max_score"],
+                            "threshold": current_eval["threshold"],
+                            "criteria": current_eval["criteria"],
+                            "issues": current_eval["issues"],
+                            "evaluator_id": current_eval["evaluator_id"],
+                        },
                     )
                     if repair_round >= MAX_EVAL_REPAIR_ROUNDS or _check_run_budget(trace, settings, deadline) is not None:
-                        reply = sanitize_reply(reply)
-                        validation = f"{validation};eval=sanitized"
-                        trace.emit(
-                            "guardrail",
-                            "response:eval_sanitized",
-                            "ok",
-                            parent_id=root_id,
-                            output_data={"rounds_used": repair_round},
-                        )
                         break
                     repair_round += 1
-                    messages.append({"role": "assistant", "content": reply})
-                    messages.append({"role": "user", "content": format_eval_feedback(eval_issues)})
+                    messages.append({"role": "assistant", "content": current_reply})
+                    messages.append({"role": "user", "content": format_eval_feedback(current_eval["issues"])})
                     t_rep = time.perf_counter()
                     rep_step_id = trace.emit("llm", f"llm:eval_repair_{repair_round}", "running", parent_id=root_id)
                     rep_res = call_chat_completions(
@@ -647,25 +724,81 @@ def _run_llm_loop(
                         output_data=_compact_llm_output(rep_res),
                     )
                     if not rep_res["ok"]:
-                        reply = sanitize_reply(reply)
-                        validation = f"{validation};eval=sanitized"
                         break
                     new_reply, new_stop, _ = _finalize_text_reply(rep_res)
                     if new_stop != "NO_TOOL_CALL":
-                        reply = sanitize_reply(reply)
-                        validation = f"{validation};eval=sanitized"
                         break
-                    reply = new_reply
-                    eval_issues = evaluate_orchestrator_reply(reply, worker_results, context_text=history_context_text)
-                    if not eval_issues:
-                        validation = f"{validation};eval=repaired:{repair_round}"
+                    current_reply = new_reply
+                    current_eval = score_orchestrator_reply(
+                        current_reply,
+                        worker_results,
+                        context_text=history_context_text,
+                        failed_subtasks=failed_subtasks,
+                    )
+                    draft_scores.append(
+                        {"round": repair_round, "score": current_eval["score"], "max_score": current_eval["max_score"], "issues": [i["code"] for i in current_eval["issues"]]}
+                    )
+                    if is_better_draft(current_eval, best_eval):
+                        best_reply = current_reply
+                        best_eval = current_eval
+                        best_round = repair_round
+                    if best_eval["passed"]:
+                        break
+
+                if best_eval["passed"]:
+                    reply = best_reply
+                    if repair_round > 0:
+                        validation = f"{validation};eval=repaired:{best_round}"
                         trace.emit(
                             "guardrail",
                             "response:eval_passed",
                             "ok",
                             parent_id=root_id,
-                            output_data={"rounds_used": repair_round},
+                            output_data={
+                                "rounds_used": repair_round,
+                                "best_round": best_round,
+                                "best_score": best_eval["score"],
+                                "max_score": best_eval["max_score"],
+                                "draft_scores": draft_scores,
+                            },
                         )
+                else:
+                    sanitized_candidate = ensure_failed_subtask_disclosure(
+                        sanitize_reply(best_reply),
+                        failed_subtasks,
+                    )
+                    sanitized_eval = score_orchestrator_reply(
+                        sanitized_candidate,
+                        worker_results,
+                        context_text=history_context_text,
+                        failed_subtasks=failed_subtasks,
+                    )
+                    best_issue_codes = {i["code"] for i in best_eval["issues"]}
+                    must_sanitize = bool(best_issue_codes & {"SECRET_LEAK", "EMOJI_FOUND", "FAILED_SUBTASK_UNNAMED"})
+                    if must_sanitize or is_better_draft(sanitized_eval, best_eval) or sanitized_eval["score"] >= best_eval["score"]:
+                        reply = sanitized_candidate
+                        final_eval = sanitized_eval
+                        tag = "sanitized"
+                    else:
+                        reply = best_reply
+                        final_eval = best_eval
+                        tag = f"best_draft:{best_round}"
+                    validation = f"{validation};eval={tag}"
+                    trace.emit(
+                        "guardrail",
+                        "response:eval_sanitized",
+                        "ok",
+                        parent_id=root_id,
+                        output_data={
+                            "rounds_used": repair_round,
+                            "best_round": best_round,
+                            "best_score": final_eval["score"],
+                            "last_score": draft_scores[-1]["score"],
+                            "max_score": final_eval["max_score"],
+                            "selected": tag,
+                            "draft_scores": draft_scores,
+                        },
+                    )
             if plan is not None:
                 plan.complete(artifacts.snapshot() if artifacts is not None else {})
                 save_plan(plan)
@@ -710,6 +843,7 @@ def _run_llm_loop(
         )
 
         def _delegate_via_gate(agent_name: str, task: str) -> dict[str, Any]:
+            worker_dl = _worker_deadline(settings, deadline)
             return _run_subagent_loop(
                 trace,
                 settings,
@@ -723,7 +857,7 @@ def _run_llm_loop(
                 owner_id=owner_id,
                 parent_id=root_id,
                 artifacts=artifacts,
-                deadline=deadline,
+                deadline=worker_dl,
             )
 
         def _run_one_call(tc: dict[str, Any]) -> dict[str, Any]:
@@ -736,7 +870,7 @@ def _run_llm_loop(
                 delegate_handler=_delegate_via_gate,
             )
 
-        # Stage 1: run independent read-only subagent delegations in parallel (when not stepping for tests).
+        # Stage 1: run independent read-only subagent delegations in parallel with bounded concurrency & per-worker timeout.
         parallel_indices = (
             [
                 idx
@@ -752,10 +886,51 @@ def _run_llm_loop(
                 for i in parallel_indices:
                     plan.mark_step_running(step_by_idx[i])
                 save_plan(plan)
-            with ThreadPoolExecutor(max_workers=len(parallel_indices)) as pool:
+            worker_timeout = _worker_timeout_sec(settings)
+            cap = min(len(parallel_indices), _max_concurrency(settings))
+            batch_deadline = time.perf_counter() + worker_timeout
+            pool = ThreadPoolExecutor(max_workers=cap)
+            try:
                 futures = {i: pool.submit(_run_one_call, tool_calls[i]) for i in parallel_indices}
                 for i, fut in futures.items():
-                    prefetched_results[i] = fut.result()
+                    w_agent = step_by_idx[i].agent_name
+                    remaining_wait = max(0.01, batch_deadline - time.perf_counter())
+                    try:
+                        prefetched_results[i] = fut.result(timeout=remaining_wait)
+                    except FuturesTimeoutError:
+                        timeout_payload = error_payload(
+                            "WORKER_TIMEOUT",
+                            f"Subagent '{w_agent}' vượt quá thời gian chờ ({worker_timeout:.1f}s).",
+                            "Tiếp tục tổng hợp các nhánh còn lại và nêu rõ phần chưa hoàn tất.",
+                            retryable=False,
+                        )
+                        timeout_payload["agent"] = w_agent
+                        prefetched_results[i] = timeout_payload
+                        trace.emit(
+                            "guardrail",
+                            f"{w_agent}:timeout",
+                            "error",
+                            parent_id=root_id,
+                            output_data={"agent": w_agent, "timeout_sec": worker_timeout, "error_code": "WORKER_TIMEOUT"},
+                        )
+                    except Exception as exc:
+                        err_payload = error_payload(
+                            "WORKER_ERROR",
+                            f"Subagent '{w_agent}' gặp lỗi: {type(exc).__name__}: {exc}",
+                            "Tiếp tục tổng hợp các nhánh còn lại và nêu rõ phần chưa hoàn tất.",
+                            retryable=False,
+                        )
+                        err_payload["agent"] = w_agent
+                        prefetched_results[i] = err_payload
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+
+        # Determine whether at least one sibling delegation survives or remains pending.
+        has_surviving_in_batch = len(delegation_entries) >= 2 and (
+            any(not (isinstance(r, dict) and r.get("is_error")) for r in prefetched_results.values())
+            or any(idx not in prefetched_results for idx, _ in delegation_entries)
+        )
+        new_failures_this_turn: list[dict[str, Any]] = []
 
         for idx, tc in enumerate(tool_calls):
             plan_step = step_by_idx.get(idx)
@@ -783,9 +958,25 @@ def _run_llm_loop(
                 snap = artifacts.snapshot() if artifacts is not None else {}
                 if isinstance(result, dict) and result.get("is_error"):
                     err_code = str(result.get("error_code") or "SUBAGENT_ERROR")
-                    plan.mark_step_failed(plan_step, err_code, str(result.get("message") or ""), snap)
+                    err_msg = str(result.get("message") or "")
+                    plan.mark_step_failed(plan_step, err_code, err_msg, snap)
                     save_plan(plan)
-                    if _is_pausable_error(err_code):
+                    has_pending_sequential = any(
+                        other_idx not in prefetched_results and other_idx > idx
+                        for other_idx, _ in delegation_entries
+                    )
+                    other_succeeded = any(
+                        r.get("agent") != plan_step.agent_name for r in worker_results
+                    ) or any(
+                        other_idx != idx and not (isinstance(r, dict) and r.get("is_error"))
+                        for other_idx, r in prefetched_results.items()
+                    )
+                    degrade_gracefully = (
+                        has_surviving_in_batch
+                        and other_succeeded
+                        and not has_pending_sequential
+                    )
+                    if _is_pausable_error(err_code) and not degrade_gracefully:
                         plan.pause(err_code, snap)
                         save_plan(plan)
                         trace.emit(
@@ -796,6 +987,23 @@ def _run_llm_loop(
                             output_data=plan.progress_summary(),
                         )
                         return _reply_for_stop_reason(err_code), "CHECKPOINT_PAUSED", f"plan=paused:{err_code}", plan
+                    failure_info = {
+                        "agent": plan_step.agent_name,
+                        "domain_label": domain_label_for_agent(plan_step.agent_name),
+                        "error_code": err_code,
+                        "message": err_msg,
+                    }
+                    failed_subtasks.append(failure_info)
+                    new_failures_this_turn.append(failure_info)
+                    if degraded_out is not None:
+                        degraded_out.append(failure_info)
+                    trace.emit(
+                        "guardrail",
+                        "degraded",
+                        "ok",
+                        parent_id=root_id,
+                        output_data=failure_info,
+                    )
                 else:
                     summary = str(result.get("result") or "") if isinstance(result, dict) else str(result)
                     if isinstance(result, dict) and isinstance(result.get("decisions"), dict):
@@ -807,6 +1015,8 @@ def _run_llm_loop(
             messages.append(
                 {"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps(result, ensure_ascii=False)}
             )
+        if new_failures_this_turn:
+            messages.append(_format_failed_subtasks_note(new_failures_this_turn))
 
     if plan is not None:
         plan.pause("MAX_INVOCATIONS", artifacts.snapshot() if artifacts is not None else {})
@@ -1014,10 +1224,12 @@ def run_chat_pipeline(
     artifacts = TurnArtifacts()
     prompt_meta: dict[str, str] | None = None
     active_plan: PlanState | None = None
+    degraded_subtasks: list[dict[str, Any]] = []
 
     def finish(reply: str, stop_reason: str, status: str, validation: str | None = None) -> tuple[str, dict[str, Any]]:
         total_ms = round(elapsed_ms(t0), 2)
         usage = trace.total_usage()
+        cost_info = _compute_cost_info(usage, settings)
         out: dict[str, Any] = {}
         if validation:
             out["validation"] = validation
@@ -1025,6 +1237,10 @@ def run_chat_pipeline(
             out["prompt"] = prompt_meta
         if active_plan is not None:
             out["plan"] = active_plan.progress_summary()
+        if degraded_subtasks:
+            out["degraded_subtasks"] = degraded_subtasks
+        if cost_info is not None:
+            out["cost"] = cost_info
         art_dict = artifacts.to_dict()
         if art_dict:
             out["artifacts"] = art_dict
@@ -1037,7 +1253,7 @@ def run_chat_pipeline(
             usage=usage,
             output_data=out or None,
         )
-        return reply, trace.summary(stop_reason, settings.llm_model, total_ms)
+        return reply, trace.summary(stop_reason, settings.llm_model, total_ms, cost=cost_info)
 
     if not settings.has_api_key:
         return finish(
@@ -1083,6 +1299,7 @@ def run_chat_pipeline(
         artifacts=artifacts,
         stop_after_steps=stop_after_steps,
         deadline=deadline,
+        degraded_out=degraded_subtasks,
     )
     return finish(reply, stop_reason, "ok" if stop_reason == "NO_TOOL_CALL" else "error", validation=validation)
 
@@ -1110,6 +1327,7 @@ def resume_chat_pipeline(
     def finish(reply: str, stop_reason: str, status: str, validation: str | None = None) -> tuple[str, dict[str, Any]]:
         total_ms = round(elapsed_ms(t0), 2)
         usage = trace.total_usage()
+        cost_info = _compute_cost_info(usage, settings)
         out: dict[str, Any] = {}
         if validation:
             out["validation"] = validation
@@ -1117,6 +1335,8 @@ def resume_chat_pipeline(
             out["prompt"] = prompt_meta
         if plan is not None:
             out["plan"] = plan.progress_summary()
+        if cost_info is not None:
+            out["cost"] = cost_info
         art_dict = artifacts.to_dict()
         if art_dict:
             out["artifacts"] = art_dict
@@ -1129,7 +1349,7 @@ def resume_chat_pipeline(
             usage=usage,
             output_data=out or None,
         )
-        return reply, trace.summary(stop_reason, settings.llm_model, total_ms)
+        return reply, trace.summary(stop_reason, settings.llm_model, total_ms, cost=cost_info)
 
     if not settings.has_api_key:
         return finish(

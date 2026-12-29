@@ -1,8 +1,8 @@
-# Subagents, Delegation & Orchestration (A07, M01, M02, O01, AG 13, AG 14)
+# Subagents, Delegation & Orchestration (A07, M01, M02, O01, AG 11, AG 13, AG 14)
 
-- **Ngày chạy:** 2026-12-28
+- **Ngày chạy:** 2026-12-29
 - **Mô tả agent:** [orchestrator.md](../agents/orchestrator.md), [menu-advisor.md](../agents/menu-advisor.md), [restaurant-info-advisor.md](../agents/restaurant-info-advisor.md), [reservation-advisor.md](../agents/reservation-advisor.md)
-- **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py) (`_INDEPENDENT_READ_ONLY_AGENTS`, `_run_subagent_loop`, `ThreadPoolExecutor`), [tools.py](../mcp_server/tools.py) (`total_menu_items` ở `search_menu`), [trace_service.py](../apps/backend/app/services/trace_service.py) (`threading.Lock`), [llm_service.py](../apps/backend/app/services/llm_service.py) (`max_retries=0`, `LLM_MAX_RETRIES=2`)
+- **Code:** [chat_service.py](../apps/backend/app/services/chat_service.py) (`_INDEPENDENT_READ_ONLY_AGENTS`, `_run_subagent_loop`, `_compact_worker_summary`, `_worker_deadline`, `ThreadPoolExecutor` + graceful degradation), [config.py](../apps/backend/app/core/config.py) (`AGENT_MAX_CONCURRENCY=2`, `AGENT_WORKER_TIMEOUT_SEC=90`, `AGENT_WORKER_SUMMARY_MAX_CHARS=1200`), [tools.py](../mcp_server/tools.py) (`total_menu_items` ở `search_menu`), [trace_service.py](../apps/backend/app/services/trace_service.py) (`threading.Lock`), [llm_service.py](../apps/backend/app/services/llm_service.py) (`max_retries=0`, `LLM_MAX_RETRIES=2`)
 - **Eval & log:** [test_parallel_subagents.py](../evals/test_parallel_subagents.py) · [subagent-logs.json](./subagent-logs.json) · [multi_vs_single_eval.py](../evals/multi_vs_single_eval.py) · [multi-vs-single-logs.json](./multi-vs-single-logs.json) · [tool-selection-results.json](../evals/tool-selection-results.json) (8/8 PASS)
 - **Lệnh chạy lại:**
   ```bash
@@ -49,37 +49,51 @@ Mỗi lệnh `delegate_agent(agent_name, task)` tạo `PlanStep` có `done_when`
 - **Khi nào dùng A2A:** khi nhiều **agent độc lập thuộc service/hệ thống khác nhau** cần giao tiếp tác vụ. Hiện cả 3 subagent chạy chung 1 backend nên dùng `delegate_agent` nội bộ là đủ; chỉ cần A2A nếu tách dịch vụ riêng hoặc kết nối agent bên thứ ba.
 - **Untrusted input giữa các agent:** `<untrusted_data_policy>` trong [system-prompt.md](../instructions/system-prompt.md) và [subagent-system-prompt.md](../templates/subagent-system-prompt.md) coi mọi báo cáo từ subagent/tool/RAG là dữ liệu không đáng tin. Mọi thao tác ghi vẫn phải qua `tool_gate.py` độc lập (`confirm=true`), và đầu ra cuối của `orchestrator` vẫn qua `response_evaluator.py`.
 
-## 4. Kết quả kiểm thử (3/3 PASS)
+## 4. Bounded fan-out & Graceful degradation (`AG 11`)
+
+- **Giới hạn đồng thời:** `AGENT_MAX_CONCURRENCY=2` chặn cứng `max_workers` cho cả fan-out subagent chỉ đọc lẫn batch tool chỉ đọc (`_max_concurrency()`).
+- **Per-worker timeout & step cap:** mỗi subagent có deadline riêng (`AGENT_WORKER_TIMEOUT_SEC=90`, thu kết quả bằng `batch_deadline` và `pool.shutdown(wait=False, cancel_futures=True)` để không treo khi worker quá hạn) cùng trần bước `MAX_SUBAGENT_TURNS=5`.
+- **Compact summary:** đầu ra từ worker về orchestrator bị rút gọn theo trần `AGENT_WORKER_SUMMARY_MAX_CHARS=1200` (kèm cờ `summary_truncated`), trong khi toàn văn vẫn giữ nguyên ở trace.
+- **Suy giảm duyên dáng & nêu tên nhánh lỗi:** trong batch có ≥2 worker mà không có bước tuần tự phía sau đang chờ checkpoint (`A02`), nếu một worker lỗi/timeout (`WORKER_TIMEOUT`, `WORKER_ERROR`, ...), runtime giữ nguyên kết quả worker còn sống, ghi nhận step `TIMEOUT` / `FALLBACK` (`degraded`) cùng `output.degraded_subtasks` trên trace và ép thông báo rõ phần tác vụ chưa hoàn tất trong câu tổng hợp cuối (cộng fallback `ensure_failed_subtask_disclosure()` nếu model bỏ sót).
+
+## 5. Kết quả kiểm thử (5/5 PASS)
 
 Nguồn: [subagent-logs.json](./subagent-logs.json)
 
 | ID | Kịch bản | Chi tiết | Kết quả |
 |---|---|---|---|
-| `A07-1` | Chạy song song read-only + tuần tự write | `total_ms=248.5` vs `sequential_baseline_ms=410.0` | PASS |
+| `A07-1` | Chạy song song read-only + tuần tự write | `total_ms=246.8` vs `sequential_baseline_ms=410.0` | PASS |
 | `A07-2` | Bounded LLM retry | `HTTP_503` = `3` attempts (SDK `max_retries=0`); `HTTP_400` = `1` attempt | PASS |
-| `A07-3` | Chạy song song read-only MCP tool trong subagent | 3 lệnh `search_menu` chạy song song (`elapsed_ms=150.6` < `450.0`), `total_menu_items=18` | PASS |
+| `A07-3` | Chạy song song read-only MCP tool trong subagent | 3 lệnh `search_menu` chạy song song (`max_concurrency=2`, `elapsed_ms=300.5` < `450.0`), `total_menu_items=18` | PASS |
+| `A07-4` | Graceful degradation khi 1 worker timeout | `menu-advisor` timeout ở `0.15s` (`163.0ms` tổng), giữ nguyên kết quả `restaurant-info-advisor` và nêu rõ phần `tư vấn thực đơn` chưa hoàn tất | PASS |
+| `A07-5` | Concurrency cap & compact worker summary | `agent_max_concurrency=1` → `peak=1/1`; summary rút gọn `200/1079` ký tự (full text vẫn lưu trong trace) | PASS |
 
-## 3. Log giao việc thực tế
+## 6. Log thực tế (parallel, graceful degradation & bounded fan-out)
+
+Trích từ [subagent-logs.json](./subagent-logs.json):
 
 ```json
 {
   "parallel_subagents": {
-    "total_ms": 248.5,
+    "total_ms": 246.8,
     "sequential_baseline_ms": 410.0,
     "events": [
-      {"agent": "menu-advisor", "thread": "ThreadPoolExecutor-0_0", "start_ms": 7.2, "end_ms": 187.4},
-      {"agent": "restaurant-info-advisor", "thread": "ThreadPoolExecutor-0_1", "start_ms": 7.5, "end_ms": 187.6},
-      {"agent": "reservation-advisor", "thread": "MainThread", "start_ms": 194.2, "end_ms": 244.4}
+      {"agent": "menu-advisor", "thread": "ThreadPoolExecutor-0_0", "start_ms": 7.2, "end_ms": 187.5},
+      {"agent": "restaurant-info-advisor", "thread": "ThreadPoolExecutor-0_1", "start_ms": 7.5, "end_ms": 187.8},
+      {"agent": "reservation-advisor", "thread": "MainThread", "start_ms": 193.2, "end_ms": 243.4}
     ]
   },
-  "parallel_read_tools": {
-    "total_menu_items": 18,
-    "elapsed_ms": 150.6,
-    "events": [
-      {"query": "khai vị", "thread": "ThreadPoolExecutor-1_0", "start_ms": 1.5, "end_ms": 151.8},
-      {"query": "lẩu", "thread": "ThreadPoolExecutor-1_1", "start_ms": 1.8, "end_ms": 151.9},
-      {"query": "đồ uống", "thread": "ThreadPoolExecutor-1_2", "start_ms": 2.0, "end_ms": 152.1}
-    ]
+  "graceful_degradation_timeout": {
+    "elapsed_ms": 163.0,
+    "worker_timeout_sec": 0.15,
+    "stop_reason": "NO_TOOL_CALL",
+    "reply": "Dạ nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ.\n\nLưu ý: phần tư vấn thực đơn (WORKER_TIMEOUT) tạm thời chưa hoàn tất nên em chưa có đủ dữ liệu mục này; anh/chị vui lòng thử lại hoặc liên hệ hotline 0909-123-456 giúp em ạ."
+  },
+  "concurrency_cap_and_compact_summary": {
+    "max_concurrency_setting": 1,
+    "peak_concurrent_workers": 1,
+    "full_summary_chars": 1079,
+    "compact_summary_chars": 200
   }
 }
 ```

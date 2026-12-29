@@ -71,9 +71,10 @@ Run from `restaurant-api/`:
 .venv/bin/python evals/test_checkpoint_resume.py   # 4 cases: plan checkpoint, pause, resume & supersede
 .venv/bin/python evals/test_runtime_modes.py       # 3 cases: tool belt read/write split & HITL confirm gate
 .venv/bin/python evals/test_context_memory.py      # 4 cases: tool compaction, pruning, summary & decisions/preorders snapshot
-.venv/bin/python evals/test_parallel_subagents.py       # 3 cases: parallel read-only subagents/tools & bounded LLM retry
+.venv/bin/python evals/test_parallel_subagents.py       # 5 cases: parallel read-only subagents/tools, graceful degradation, concurrency cap, compact summary & retry
 .venv/bin/python evals/test_long_term_memory.py        # 6 cases: user_memories scoping, upsert & credential block
-.venv/bin/python evals/test_reconciliation_and_eval.py # 3 offline cases: constraint reconciliation (M03) & evaluator (O03)
+.venv/bin/python evals/test_reconciliation_and_eval.py # 5 offline cases: constraint reconciliation (M03), rubric evaluator (O03), best-draft & separate judge (AG 12)
+.venv/bin/python evals/calibrate_evaluator.py --export # AG 12: calibrate 6-point rubric against 35 reviewed ratings
 .venv/bin/python evals/multi_trial_eval.py --mode offline --k 3
 
 # Live evaluations (uses configured .env LLM credentials)

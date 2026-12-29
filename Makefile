@@ -61,6 +61,8 @@ sync-server:
 		"LLM_API_KEY=$${LLM_API_KEY}" \
 		"GEMINI_API_KEY=$${GEMINI_API_KEY}" \
 		"GEMINI_EMBEDDING_MODEL=$${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}" \
+		"LLM_PRICE_PER_1M_INPUT_USD=$${LLM_PRICE_PER_1M_INPUT_USD:-0.27}" \
+		"LLM_PRICE_PER_1M_OUTPUT_USD=$${LLM_PRICE_PER_1M_OUTPUT_USD:-1.10}" \
 		> /tmp/ai-l3-backend.env
 	rsync -az --delete \
 		-e "ssh $(SSH_OPTS)" \

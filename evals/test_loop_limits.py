@@ -267,6 +267,41 @@ def _test_explicit_error_stop_reasons() -> dict[str, Any]:
     return cases
 
 
+def _test_cost_tracking_inline() -> dict[str, Any]:
+    conv_id = conversation_repo.create_conversation("Cost Tracking")["id"]
+    base = get_settings()
+    priced = replace(
+        base,
+        llm_price_per_1m_input_usd=0.27,
+        llm_price_per_1m_output_usd=1.10,
+    )
+
+    def ok_llm(*args, **kwargs):
+        return {
+            "ok": True,
+            "content": "Dạ nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ.",
+            "tool_calls": [],
+            "raw_message": {"role": "assistant", "content": "Dạ nhà hàng mở cửa từ 10:00 đến 22:30 hằng ngày ạ."},
+            "finish_reason": "stop",
+            "usage": {"prompt_tokens": 50000, "completion_tokens": 2000, "total_tokens": 52000},
+        }
+
+    with (
+        patch.object(chat_service, "get_settings", lambda: priced),
+        patch.object(chat_service, "call_chat_completions", ok_llm),
+    ):
+        reply, trace = chat_service.run_chat_pipeline(conv_id, "Hỏi giờ mở cửa", [])
+
+    assert trace["stop_reason"] == "NO_TOOL_CALL"
+    assert "10:00" in reply
+    cost = trace.get("cost") or {}
+    assert cost["estimated_cost_usd"] == 0.0157
+    root_steps = [s for s in trace["steps"] if s["type"] == "agent" and not s.get("parent_id")]
+    assert root_steps and root_steps[0]["output"]["cost"]["estimated_cost_usd"] == 0.0157
+    print(f"[PASS] A01-7: Estimated cost recorded inline (${cost['estimated_cost_usd']:.4f}) with no extra step")
+    return cost
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--export", action="store_true", help="Export A01 limit logs to submissions/")
@@ -284,6 +319,7 @@ def main() -> int:
                 "time_limit_exceeded": _test_time_limit_exceeded(),
                 "no_progress_detected": _test_no_progress_detected(),
                 "explicit_error_stop_reasons": _test_explicit_error_stop_reasons(),
+                "cost_tracking_inline": _test_cost_tracking_inline(),
             }
         finally:
             db.SQLITE_DB_PATH = orig_db
@@ -297,7 +333,7 @@ def main() -> int:
         )
         print(f"Exported A01 logs to {out_path}")
 
-    print("\nALL A01 LOOP LIMIT CHECKS PASSED (6/6)")
+    print("\nALL A01 LOOP LIMIT CHECKS PASSED (7/7)")
     return 0
 
 

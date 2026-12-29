@@ -1039,6 +1039,12 @@ textarea {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.summary-cost {
+  font-weight: 700;
+  color: #0f766e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .tab-group {
   display: inline-flex;
   background: var(--muted-bg);
@@ -1205,6 +1211,18 @@ textarea {
   background: var(--primary-soft);
   color: var(--primary);
   border: 1px solid #cce3de;
+}
+
+.type-pill.pill-error {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.type-pill.pill-warn {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #fde68a;
 }
 
 .step-name {

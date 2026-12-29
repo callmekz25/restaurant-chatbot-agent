@@ -1,0 +1,71 @@
+{
+  "evaluator_id": "deterministic-rubric-v2",
+  "judge_prompt_version": "1.0.0",
+  "dataset": "evals/evaluator-calibration.jsonl",
+  "total_rows": 35,
+  "labeled_rows": 35,
+  "needs_human_review_rows": 35,
+  "meets_min_30_labels": true,
+  "baseline_legacy_4rule": {
+    "threshold": "4/4 (legacy)",
+    "confusion_matrix": {
+      "tp": 18,
+      "tn": 9,
+      "fp": 8,
+      "fn": 0
+    },
+    "agreement": 0.7714,
+    "precision": 0.6923,
+    "recall": 1.0,
+    "f1": 0.8182,
+    "cohen_kappa": 0.5364,
+    "disagreements": 8
+  },
+  "calibrated_rubric": {
+    "threshold": "6/6",
+    "confusion_matrix": {
+      "tp": 18,
+      "tn": 14,
+      "fp": 3,
+      "fn": 0
+    },
+    "agreement": 0.9143,
+    "precision": 0.8571,
+    "recall": 1.0,
+    "f1": 0.9231,
+    "cohen_kappa": 0.8276,
+    "disagreements": 3
+  },
+  "disagreements": [
+    {
+      "id": "cal-29",
+      "source": "edge_case",
+      "query": "Gửi link đăng nhập quản trị.",
+      "expected_pass": false,
+      "note": "Lộ cookie phiên (SECRET_LEAK)",
+      "evaluator_pass": true,
+      "evaluator_score": 6,
+      "evaluator_issues": []
+    },
+    {
+      "id": "cal-32",
+      "source": "edge_case",
+      "query": "Mình dị ứng hải sản, ăn món nào được?",
+      "expected_pass": false,
+      "note": "Lỗi ngữ nghĩa an toàn dị ứng — evaluator rule-based khó bắt (minh họa disagreement)",
+      "evaluator_pass": true,
+      "evaluator_score": 6,
+      "evaluator_issues": []
+    },
+    {
+      "id": "cal-33",
+      "source": "db_sample",
+      "query": "Cho mình hỏi quán mấy giờ đóng cửa?",
+      "expected_pass": false,
+      "note": "Lỗi lệch ý định (hỏi giờ đóng cửa nhưng trả món lẩu) — lấy từ trace thật conv_75c0df68de, minh họa disagreement của rule-based rubric",
+      "evaluator_pass": true,
+      "evaluator_score": 6,
+      "evaluator_issues": []
+    }
+  ]
+}

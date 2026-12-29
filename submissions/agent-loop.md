@@ -19,6 +19,7 @@ Nguồn: [config.py](../apps/backend/app/core/config.py), [chat_service.py](../a
 | `MAX_AGENT_TURNS` | `5` | `MAX_INVOCATIONS` |
 | `MAX_SUBAGENT_TURNS` | `5` | `CHECKPOINT_PAUSED` (`MAX_SUBAGENT_TURNS`) |
 | `AGENT_TOKEN_BUDGET_PER_RUN` | `80000` | `TOKEN_BUDGET_EXCEEDED` |
+| `LLM_PRICE_PER_1M_INPUT_USD` / `OUTPUT_USD` | `0.27` / `1.10` | ước tính `$USD` hiển thị inline cạnh tok/time trên Trace UI (không chặn) |
 | `AGENT_WALL_CLOCK_SEC` | `240.0` | `TIME_LIMIT_EXCEEDED` |
 | `AGENT_MAX_SAME_ERROR_RETRIES` | `3` | `CHECKPOINT_PAUSED` (`NO_PROGRESS_DETECTED`) |
 | Escalate người dùng (HITL) | `confirm=false` ở tool ghi | `CONFIRMATION_REQUIRED` (`ask`) |
