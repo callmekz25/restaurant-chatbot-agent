@@ -95,12 +95,14 @@ def compact_tool_result_for_llm(tool_name: str, result: Any) -> Any:
             if not isinstance(d, dict):
                 continue
             text = str(d.get("content") or d.get("text") or "").strip()
-            docs.append(
-                {
-                    "title": d.get("title") or d.get("section") or "",
-                    "content": text[:650] + ("..." if len(text) > 650 else ""),
-                }
-            )
+            entry: dict[str, Any] = {
+                "doc_id": d.get("doc_id") or "",
+                "title": d.get("title") or d.get("section") or "",
+                "updated_date": d.get("updated_date") or "",
+                "source": d.get("source") or "",
+                "content": text[:650] + ("..." if len(text) > 650 else ""),
+            }
+            docs.append(entry)
         return {"is_error": False, "count": result.get("count", len(docs)), "results": docs}
 
     if tool_name == "check_table_availability":

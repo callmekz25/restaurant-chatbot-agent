@@ -74,10 +74,16 @@ def _run_case(case: dict[str, Any]) -> dict[str, Any]:
             errors.append(f"recall@{top_k}={recall_at_k} (expected={expected_ids}, got={retrieved_ids})")
 
     has_sources = True
+    has_dates = True
     if not case["expect_error"]:
         has_sources = bool(sources) and all(bool(s.strip()) for s in sources)
         if not has_sources:
             errors.append("missing_source_metadata")
+        if case["tool"] == "search_restaurant_info":
+            dates = [str(d.get("updated_date") or "") for d in (res.get("results") or []) if isinstance(d, dict)]
+            has_dates = bool(dates) and all(len(dt) == 10 for dt in dates)
+            if not has_dates:
+                errors.append("missing_updated_date")
 
     return {
         "id": case["id"],
@@ -95,9 +101,23 @@ def _run_case(case: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _verify_recency_tie_break() -> bool:
+    """Verify BM25 tie-breaks identical relevance scores in favor of newer updated_date."""
+    from app.services.rag_service import _BM25Index
+
+    docs = [
+        {"doc_id": "old", "title": "Giờ mở cửa", "updated_date": "2025-01-01", "content": "Mở cửa đến 22:00"},
+        {"doc_id": "new", "title": "Giờ mở cửa", "updated_date": "2026-12-30", "content": "Mở cửa đến 22:30"},
+    ]
+    idx = _BM25Index(docs, lambda d: f"{d['title']} {d['content']}")
+    hits = idx.search("giờ mở cửa", top_k=2, min_score=0.1)
+    return len(hits) == 2 and hits[0]["doc_id"] == "new"
+
+
 def run_rag_eval() -> dict[str, Any]:
     cases = [json.loads(line) for line in TASKS_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
     results = [_run_case(c) for c in cases]
+    recency_tie_break_ok = _verify_recency_tie_break()
     passed = sum(1 for r in results if r["passed"])
     retrieval_cases = [r for r in results if r["recall_at_k"] is not None]
     abstain_cases = [r for r in results if r["abstain_case"]]
@@ -122,6 +142,7 @@ def run_rag_eval() -> dict[str, Any]:
         "avg_recall_at_k": avg_recall,
         "abstain_cases": len(abstain_cases),
         "abstain_pass_rate": abstain_pass_rate,
+        "recency_tie_break_passed": recency_tie_break_ok,
         "cases": results,
     }
     OUT_PATH.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -142,9 +163,10 @@ def main() -> int:
     print(
         f"\nRAG EVAL: {summary['passed']}/{summary['total']} passed | "
         f"avg_recall@k={summary['avg_recall_at_k']} | "
-        f"abstain={summary['abstain_pass_rate']} -> {OUT_PATH.name}"
+        f"abstain={summary['abstain_pass_rate']} | "
+        f"recency_tie_break={summary['recency_tie_break_passed']} -> {OUT_PATH.name}"
     )
-    return 0 if summary["failed"] == 0 else 1
+    return 0 if (summary["failed"] == 0 and summary["recency_tie_break_passed"]) else 1
 
 
 if __name__ == "__main__":

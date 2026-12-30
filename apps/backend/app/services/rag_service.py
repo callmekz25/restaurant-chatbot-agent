@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -27,6 +28,7 @@ def _load_policy_markdowns(policy_dir: Path) -> list[dict[str, Any]]:
         return docs
     for md_file in sorted(policy_dir.glob("*.md")):
         raw = md_file.read_text(encoding="utf-8")
+        updated_date = time.strftime("%Y-%m-%d", time.gmtime(md_file.stat().st_mtime))
         # Split on level-2 headings (`## Title`)
         sections = re.split(r"(?m)^##\s+", raw)
         if len(sections) > 1:
@@ -43,6 +45,7 @@ def _load_policy_markdowns(policy_dir: Path) -> list[dict[str, Any]]:
                         "category": "restaurant_info",
                         "topic": slug,
                         "title": title,
+                        "updated_date": updated_date,
                         "source": f"policy/{md_file.name}#{slug}",
                         "content": body,
                     }
@@ -54,6 +57,7 @@ def _load_policy_markdowns(policy_dir: Path) -> list[dict[str, Any]]:
                     "category": "restaurant_info",
                     "topic": md_file.stem,
                     "title": md_file.stem.replace("-", " ").title(),
+                    "updated_date": updated_date,
                     "source": f"policy/{md_file.name}",
                     "content": raw.strip(),
                 }
@@ -110,7 +114,7 @@ class _BM25Index:
             sc = self._score(q_tokens, dc, dl)
             if sc >= min_score:
                 scored.append((sc, doc))
-        scored.sort(key=lambda pair: pair[0], reverse=True)
+        scored.sort(key=lambda pair: (round(pair[0], 4), str(pair[1].get("updated_date") or "")), reverse=True)
         return [{**doc, "score": round(sc, 4)} for sc, doc in scored[:top_k]]
 
 
