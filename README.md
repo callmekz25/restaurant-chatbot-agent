@@ -65,7 +65,7 @@ Run from `restaurant-api/`:
 # Offline evaluations (no live LLM key required)
 .venv/bin/python evals/tool_eval.py                # 20 cases: schemas, gate allow/ask/deny (create/cancel confirm), past-time guard, redaction, stdio MCP
 .venv/bin/python evals/skill_eval.py               # SKILL.md spec, bounded loops & lifecycle checks (3/3 & 8/8)
-.venv/bin/python evals/rag_eval.py                 # Policy & menu retrieval evaluation
+.venv/bin/python evals/rag_eval.py                 # 10 cases: Policy BM25 & Menu Hybrid RRF retrieval (recall@k + abstain)
 .venv/bin/python evals/test_prompt_injection.py    # 6 cases: prompt injection & isolation
 .venv/bin/python evals/test_loop_limits.py         # 6 cases: turn, token, time & no-progress limits
 .venv/bin/python evals/test_checkpoint_resume.py   # 4 cases: plan checkpoint, pause, resume & supersede
@@ -95,6 +95,7 @@ printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"
 ## Submissions & checkpoints
 
 - Tools & MCP (T01–T03): [submissions/t01-t03-mcp.md](submissions/t01-t03-mcp.md) and [submissions/t01-mcp-gate-logs.json](submissions/t01-mcp-gate-logs.json)
+- RAG Retrieval & Groundedness (R01–R02): [submissions/rag-evaluation.md](submissions/rag-evaluation.md) · [evals/rag-eval-results.json](evals/rag-eval-results.json)
 - Skills (S01–S07): [submissions/s01-s07-skills.md](submissions/s01-s07-skills.md)
 - Prompting (P01–P03): [submissions/](submissions/)
 - Agent Loop & Limits: [submissions/agent-loop.md](submissions/agent-loop.md) · [submissions/loop-limit-logs.json](submissions/loop-limit-logs.json)

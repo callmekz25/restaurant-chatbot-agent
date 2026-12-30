@@ -30,7 +30,7 @@ FastAPI backend powering conversational restaurant info lookup, menu advisory, t
   - `app/services/response_evaluator.py` checks final orchestrator replies for internal/secret leaks, emojis, and ungrounded reservation IDs (up to `2` repair rounds, plus `sanitize_reply()`).
   - `app/services/trace_service.py` applies `redact_secrets()` recursively to trace `input` and `output` before persisting or streaming (masks `api_key`, `authorization`, `cookie`, `token`, `secret`, `password`, `rb_owner_id`, `Bearer ...`, `sk-...`, `AIza...`).
   - `app/repositories/reservation_repo.py` uses `BEGIN IMMEDIATE` transactions when assigning `table_id` to prevent double-booking.
-- **RAG (`app/services/rag_service.py` & `embedding_service.py`):** Retrieves restaurant policy (`../../policy/restaurant-policy.md`) via BM25 (`sqlite+bm25`) and menu data (`data/menu.json`, SQLite `menu_items` / `menu_embeddings`) via Gemini embeddings (`gemini-embedding-001`) with automatic BM25 fallback when `GEMINI_API_KEY` is unset or errors.
+- **RAG (`app/services/rag_service.py` & `embedding_service.py`):** Retrieves restaurant policy (`../../policy/restaurant-policy.md`) via BM25 (`sqlite+bm25`) and menu data (`data/menu.json`, SQLite `menu_items` / `menu_embeddings`) via Hybrid RRF (`sqlite+hybrid-rrf`, fusing Gemini `gemini-embedding-001` cosine similarity and Okapi BM25) with automatic BM25 fallback when `GEMINI_API_KEY` is unset or errors.
 - **Verified UI artifacts (`app/services/turn_artifacts.py`):** Builds `reservation_card` (including `table_id` for both pending and confirmed bookings) strictly from real MCP tool outputs.
 
 ## Backend layout

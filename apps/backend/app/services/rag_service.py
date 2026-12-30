@@ -1,6 +1,6 @@
 """RAG service for restaurant info (BM25 over policy markdowns) and menu
-(SQLite as source of truth, indexed with BM25). Uses ChromaDB when installed &
-populated, otherwise runs local BM25."""
+(Hybrid RRF combining Gemini vector embeddings and BM25 over SQLite `menu_items`,
+with automatic BM25 fallback when `GEMINI_API_KEY` is unset or unavailable)."""
 from __future__ import annotations
 
 import math
@@ -114,6 +114,37 @@ class _BM25Index:
         return [{**doc, "score": round(sc, 4)} for sc, doc in scored[:top_k]]
 
 
+MIN_VECTOR_COSINE = 0.63
+RRF_K = 60
+
+
+def _rrf_fuse(
+    vec_hits: list[dict[str, Any]],
+    bm25_hits: list[dict[str, Any]],
+    *,
+    id_key: str,
+    top_k: int,
+    k: int = RRF_K,
+) -> list[dict[str, Any]]:
+    """Fuse vector and BM25 ranked lists via Reciprocal Rank Fusion (RRF)."""
+    scores: dict[str, float] = {}
+    items_by_id: dict[str, dict[str, Any]] = {}
+    for rank, item in enumerate(vec_hits, start=1):
+        key = str(item.get(id_key) or "")
+        if not key:
+            continue
+        scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank)
+        items_by_id.setdefault(key, item)
+    for rank, item in enumerate(bm25_hits, start=1):
+        key = str(item.get(id_key) or "")
+        if not key:
+            continue
+        scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank)
+        items_by_id.setdefault(key, item)
+    ranked = sorted(scores.items(), key=lambda pair: pair[1], reverse=True)[:top_k]
+    return [{**items_by_id[key], "score": round(sc, 4)} for key, sc in ranked]
+
+
 def _menu_search_text(m: dict[str, Any]) -> str:
     return (
         f"{m['name']} {m['category']} {' '.join(m['ingredients'])} "
@@ -163,7 +194,13 @@ class RAGService:
                 embedded_count += 1
         return embedded_count
 
-    def _search_menu_by_vector(self, query: str, top_k: int) -> list[dict[str, Any]]:
+    def _search_menu_by_vector(
+        self,
+        query: str,
+        top_k: int,
+        *,
+        min_score: float = MIN_VECTOR_COSINE,
+    ) -> list[dict[str, Any]]:
         """Tìm top-K `item_id` bằng Gemini embedding + cosine, sau đó truy vấn dữ liệu gốc từ SQLite."""
         settings = get_settings()
         if not settings.has_gemini_api_key:
@@ -176,10 +213,16 @@ class RAGService:
         if q_vec is None:
             return []
         scored = sorted(
-            ((cosine_similarity(q_vec, vec), item_id) for item_id, vec in vectors),
+            (
+                (sc, item_id)
+                for item_id, vec in vectors
+                if (sc := cosine_similarity(q_vec, vec)) >= min_score
+            ),
             key=lambda pair: pair[0],
             reverse=True,
         )[:top_k]
+        if not scored:
+            return []
         top_ids = [item_id for _, item_id in scored]
         rows_by_id = get_menu_items_by_ids(top_ids)
         return [
@@ -218,19 +261,28 @@ class RAGService:
             return []
 
     def search_info(self, query: str, top_k: int = 3) -> list[dict[str, Any]]:
-        return self._query_chroma(self._chroma_info, query, top_k, "content") or self._info_index.search(query, top_k=top_k)
+        unigrams = re.findall(r"[a-z0-9]+", _strip_accents(query))
+        min_score = 2.0 if len(unigrams) >= 3 else 1.0
+        return self._query_chroma(self._chroma_info, query, top_k, "content") or self._info_index.search(
+            query, top_k=top_k, min_score=min_score
+        )
 
     def search_menu(self, query: str, top_k: int = 4) -> list[dict[str, Any]]:
-        vec_hits = self._search_menu_by_vector(query, top_k)
+        candidate_k = max(top_k * 3, 10)
+        vec_hits = self._search_menu_by_vector(query, candidate_k)
+        bm25_hits = self._menu_index.search(query, top_k=candidate_k)
+        if vec_hits and bm25_hits:
+            self.last_menu_backend = "sqlite+hybrid-rrf"
+            return _rrf_fuse(vec_hits, bm25_hits, id_key="item_id", top_k=top_k)
         if vec_hits:
             self.last_menu_backend = "sqlite+gemini-embedding"
-            return vec_hits
+            return vec_hits[:top_k]
         chroma_hits = self._query_chroma(self._chroma_menu, query, top_k, "description")
         if chroma_hits:
             self.last_menu_backend = "chromadb"
             return chroma_hits
         self.last_menu_backend = "sqlite+bm25"
-        return self._menu_index.search(query, top_k=top_k)
+        return bm25_hits[:top_k]
 
     def match_menu_item(self, name: str) -> dict[str, Any] | None:
         hits = self.search_menu(name, top_k=1)

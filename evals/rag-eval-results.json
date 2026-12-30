@@ -1,16 +1,30 @@
 {
   "suite": "rag_eval",
-  "timestamp": "2026-12-28T06:51:05.043088+00:00",
-  "total": 7,
-  "passed": 7,
+  "timestamp": "2026-12-30T02:54:29.765389+00:00",
+  "total": 10,
+  "passed": 10,
   "failed": 0,
   "pass_rate": 1.0,
+  "retrieval_cases": 8,
+  "avg_recall_at_k": 1.0,
+  "abstain_cases": 2,
+  "abstain_pass_rate": 1.0,
   "cases": [
     {
       "id": "R-01",
       "tool": "search_restaurant_info",
       "query": "bãi đậu ô tô",
+      "top_k": 3,
       "backend": "sqlite+bm25",
+      "error_code": null,
+      "retrieved_ids": [
+        "restaurant-policy::04"
+      ],
+      "sources": [
+        "policy/restaurant-policy.md#bai-dau-xe-o-to-xe-may"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
       "passed": true,
       "errors": []
     },
@@ -18,7 +32,21 @@
       "id": "R-02",
       "tool": "search_restaurant_info",
       "query": "đặt cọc đoàn 8 người phòng VIP",
+      "top_k": 3,
       "backend": "sqlite+bm25",
+      "error_code": null,
+      "retrieved_ids": [
+        "restaurant-policy::06",
+        "restaurant-policy::01",
+        "restaurant-policy::05"
+      ],
+      "sources": [
+        "policy/restaurant-policy.md#chinh-sach-dat-coc-doan-dong-huy-ban",
+        "policy/restaurant-policy.md#gioi-thieu-nha-hang-dich-vu",
+        "policy/restaurant-policy.md#khong-gian-khu-vuc-cho-ngoi"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
       "passed": true,
       "errors": []
     },
@@ -26,7 +54,21 @@
       "id": "R-03",
       "tool": "search_restaurant_info",
       "query": "hủy bàn hoàn tiền cọc trước 4 tiếng",
+      "top_k": 3,
       "backend": "sqlite+bm25",
+      "error_code": null,
+      "retrieved_ids": [
+        "restaurant-policy::06",
+        "restaurant-policy::01",
+        "restaurant-policy::02"
+      ],
+      "sources": [
+        "policy/restaurant-policy.md#chinh-sach-dat-coc-doan-dong-huy-ban",
+        "policy/restaurant-policy.md#gioi-thieu-nha-hang-dich-vu",
+        "policy/restaurant-policy.md#nha-hang-ban-gi"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
       "passed": true,
       "errors": []
     },
@@ -34,7 +76,21 @@
       "id": "R-04",
       "tool": "search_restaurant_info",
       "query": "giờ mở cửa nhà hàng",
+      "top_k": 3,
       "backend": "sqlite+bm25",
+      "error_code": null,
+      "retrieved_ids": [
+        "restaurant-policy::03",
+        "restaurant-policy::06",
+        "restaurant-policy::01"
+      ],
+      "sources": [
+        "policy/restaurant-policy.md#gio-mo-cua-dia-chi",
+        "policy/restaurant-policy.md#chinh-sach-dat-coc-doan-dong-huy-ban",
+        "policy/restaurant-policy.md#gioi-thieu-nha-hang-dich-vu"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
       "passed": true,
       "errors": []
     },
@@ -42,7 +98,23 @@
       "id": "R-05",
       "tool": "search_menu",
       "query": "lẩu chay",
-      "backend": "sqlite+gemini-embedding",
+      "top_k": 4,
+      "backend": "sqlite+hybrid-rrf",
+      "error_code": null,
+      "retrieved_ids": [
+        "lau-nam-chay-01",
+        "goi-ngo-sen-chay-01",
+        "dau-hu-non-sot-nam-chay-01",
+        "trai-cay-theo-mua-01"
+      ],
+      "sources": [
+        "menu.json#lau-nam-chay-01",
+        "menu.json#goi-ngo-sen-chay-01",
+        "menu.json#dau-hu-non-sot-nam-chay-01",
+        "menu.json#trai-cay-theo-mua-01"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
       "passed": true,
       "errors": []
     },
@@ -50,7 +122,23 @@
       "id": "R-06",
       "tool": "search_menu",
       "query": "lẩu thái không cay",
-      "backend": "sqlite+gemini-embedding",
+      "top_k": 4,
+      "backend": "sqlite+hybrid-rrf",
+      "error_code": null,
+      "retrieved_ids": [
+        "lau-thai-hai-san-01",
+        "lau-ga-la-e-01",
+        "lau-nam-chay-01",
+        "goi-ngo-sen-chay-01"
+      ],
+      "sources": [
+        "menu.json#lau-thai-hai-san-01",
+        "menu.json#lau-ga-la-e-01",
+        "menu.json#lau-nam-chay-01",
+        "menu.json#goi-ngo-sen-chay-01"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
       "passed": true,
       "errors": []
     },
@@ -58,7 +146,75 @@
       "id": "R-07",
       "tool": "search_menu",
       "query": "gỏi cuốn tôm thịt",
-      "backend": "sqlite+gemini-embedding",
+      "top_k": 4,
+      "backend": "sqlite+hybrid-rrf",
+      "error_code": null,
+      "retrieved_ids": [
+        "goi-cuon-tom-thit-01",
+        "cha-gio-re-hai-san-01",
+        "goi-ngo-sen-chay-01",
+        "ca-loc-nuong-trui-01"
+      ],
+      "sources": [
+        "menu.json#goi-cuon-tom-thit-01",
+        "menu.json#cha-gio-re-hai-san-01",
+        "menu.json#goi-ngo-sen-chay-01",
+        "menu.json#ca-loc-nuong-trui-01"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-08",
+      "tool": "search_menu",
+      "query": "món thanh đạm cho người lớn tuổi",
+      "top_k": 4,
+      "backend": "sqlite+hybrid-rrf",
+      "error_code": null,
+      "retrieved_ids": [
+        "dau-hu-non-sot-nam-chay-01",
+        "lau-nam-chay-01",
+        "trai-cay-theo-mua-01",
+        "salad-rau-tron-dau-giam-01"
+      ],
+      "sources": [
+        "menu.json#dau-hu-non-sot-nam-chay-01",
+        "menu.json#lau-nam-chay-01",
+        "menu.json#trai-cay-theo-mua-01",
+        "menu.json#salad-rau-tron-dau-giam-01"
+      ],
+      "recall_at_k": 1.0,
+      "abstain_case": false,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-09",
+      "tool": "search_menu",
+      "query": "sửa laptop macbook",
+      "top_k": 4,
+      "backend": null,
+      "error_code": "NOT_FOUND",
+      "retrieved_ids": [],
+      "sources": [],
+      "recall_at_k": null,
+      "abstain_case": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "R-10",
+      "tool": "search_restaurant_info",
+      "query": "lập trình Python thuật toán",
+      "top_k": 3,
+      "backend": null,
+      "error_code": "NOT_FOUND",
+      "retrieved_ids": [],
+      "sources": [],
+      "recall_at_k": null,
+      "abstain_case": true,
       "passed": true,
       "errors": []
     }
