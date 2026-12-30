@@ -302,6 +302,30 @@ def _test_cost_tracking_inline() -> dict[str, Any]:
     return cost
 
 
+def _test_kill_switch() -> dict[str, Any]:
+    conv_id = conversation_repo.create_conversation("A01 Kill Switch")["id"]
+    paused_settings = replace(get_settings(), agent_kill_switch=True)
+    calls = {"llm": 0}
+
+    def fail_if_called(*args, **kwargs):
+        calls["llm"] += 1
+        raise AssertionError("LLM must not be called when AGENT_KILL_SWITCH=true")
+
+    with (
+        patch.object(chat_service, "get_settings", lambda: paused_settings),
+        patch.object(chat_service, "call_chat_completions", fail_if_called),
+    ):
+        reply, trace = chat_service.run_chat_pipeline(conv_id, "Đặt bàn 4 người tối nay", [])
+
+    assert calls["llm"] == 0
+    assert trace["stop_reason"] == "SERVICE_PAUSED"
+    assert trace["error_code"] == "SERVICE_PAUSED"
+    assert "0909-123-456" in reply
+    assert any(s["name"] == "kill_switch:active" and s["status"] == "blocked" for s in trace["steps"])
+    print("[PASS] A01-8: AGENT_KILL_SWITCH=true returned SERVICE_PAUSED with 0 LLM calls")
+    return {"stop_reason": trace["stop_reason"], "llm_calls": calls["llm"], "reply": reply}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--export", action="store_true", help="Export A01 limit logs to submissions/")
@@ -320,6 +344,7 @@ def main() -> int:
                 "no_progress_detected": _test_no_progress_detected(),
                 "explicit_error_stop_reasons": _test_explicit_error_stop_reasons(),
                 "cost_tracking_inline": _test_cost_tracking_inline(),
+                "kill_switch": _test_kill_switch(),
             }
         finally:
             db.SQLITE_DB_PATH = orig_db
@@ -333,7 +358,7 @@ def main() -> int:
         )
         print(f"Exported A01 logs to {out_path}")
 
-    print("\nALL A01 LOOP LIMIT CHECKS PASSED (7/7)")
+    print("\nALL A01 LOOP LIMIT CHECKS PASSED (8/8)")
     return 0
 
 

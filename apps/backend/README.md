@@ -95,6 +95,7 @@ Copy `../../.env.example` to `../../.env` at the repository root and configure:
 | `AGENT_WORKER_SUMMARY_MAX_CHARS` | `1200` | Compact summary cap returned from worker to orchestrator |
 | `LLM_PRICE_PER_1M_INPUT_USD` | `0.27` | Reference input token price (USD / 1M) for trace cost display |
 | `LLM_PRICE_PER_1M_OUTPUT_USD` | `1.10` | Reference output token price (USD / 1M) for trace cost display |
+| `AGENT_KILL_SWITCH` | `false` | Emergency switch (`true` pauses AI turns immediately with `SERVICE_PAUSED`) |
 | `MAX_AGENT_TURNS` | `5` | Orchestrator turn cap |
 | `MAX_SUBAGENT_TURNS` | `5` | Subagent turn cap |
 

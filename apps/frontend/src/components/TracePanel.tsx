@@ -45,6 +45,7 @@ function formatStepName(step: TraceStep): string {
   }
   if (name === 'response:eval_passed') return 'response:eval · passed';
   if (name === 'response:eval_sanitized') return 'response:eval · sanitized';
+  if (name === 'kill_switch:active') return 'kill_switch · active';
   if (name === 'checkpoint:paused') return 'checkpoint · paused';
   if (name === 'checkpoint:resumed') return 'checkpoint · resumed';
   return name.replace(/^(?:llm|mcp|gate):/, '');
@@ -55,6 +56,7 @@ function getStepPill(step: TraceStep): { label: string; tone: '' | 'pill-error' 
   if (name.endsWith(':timeout')) return { label: 'TIMEOUT', tone: 'pill-error' };
   if (name === 'degraded' || name === 'graceful_degradation') return { label: 'FALLBACK', tone: 'pill-warn' };
   if (name === 'budget:exceeded') return { label: 'BUDGET', tone: 'pill-error' };
+  if (name === 'kill_switch:active') return { label: 'PAUSED', tone: 'pill-error' };
   if (name === 'checkpoint:paused') return { label: 'PAUSED', tone: 'pill-error' };
   if (name === 'checkpoint:resumed') return { label: 'RESUME', tone: '' };
   if (name === 'response:eval') return { label: 'EVAL', tone: 'pill-error' };
@@ -90,6 +92,10 @@ function getStepSubtitle(step: TraceStep): string | null {
     const code = typeof out?.error_code === 'string' ? out.error_code : '';
     const domain = typeof out?.domain_label === 'string' ? out.domain_label : '';
     return [code, domain].filter(Boolean).join(' · ') || null;
+  }
+
+  if (step.name === 'kill_switch:active') {
+    return 'SERVICE_PAUSED · AGENT_KILL_SWITCH=true';
   }
 
   if (step.name === 'budget:exceeded') {

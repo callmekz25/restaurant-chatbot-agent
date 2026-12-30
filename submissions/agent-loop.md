@@ -24,6 +24,7 @@ Nguồn: [config.py](../apps/backend/app/core/config.py), [chat_service.py](../a
 | `AGENT_MAX_SAME_ERROR_RETRIES` | `3` | `CHECKPOINT_PAUSED` (`NO_PROGRESS_DETECTED`) |
 | Escalate người dùng (HITL) | `confirm=false` ở tool ghi | `CONFIRMATION_REQUIRED` (`ask`) |
 | `LLM_MAX_RETRIES` (SDK `max_retries=0`) | `2` | `HTTP_*` / `LLM_REQUEST_ERROR` |
+| `AGENT_KILL_SWITCH` | `false` | `SERVICE_PAUSED` (ngắt khẩn cấp, 0 gọi LLM) |
 
 ## 2. Phân loại lỗi & chống lặp tác dụng phụ (`O02`)
 

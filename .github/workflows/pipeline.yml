@@ -78,6 +78,7 @@ jobs:
       GEMINI_EMBEDDING_MODEL: ${{ vars.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001' }}
       LLM_PRICE_PER_1M_INPUT_USD: ${{ vars.LLM_PRICE_PER_1M_INPUT_USD || '0.27' }}
       LLM_PRICE_PER_1M_OUTPUT_USD: ${{ vars.LLM_PRICE_PER_1M_OUTPUT_USD || '1.10' }}
+      AGENT_KILL_SWITCH: ${{ vars.AGENT_KILL_SWITCH || 'false' }}
     steps:
       - uses: actions/checkout@v4
 

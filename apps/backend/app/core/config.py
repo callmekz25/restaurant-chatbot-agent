@@ -53,6 +53,7 @@ class Settings:
     agent_worker_summary_max_chars: int
     llm_price_per_1m_input_usd: float
     llm_price_per_1m_output_usd: float
+    agent_kill_switch: bool
 
     @property
     def has_api_key(self) -> bool:
@@ -88,4 +89,5 @@ def get_settings() -> Settings:
         agent_worker_summary_max_chars=max(100, int(os.getenv("AGENT_WORKER_SUMMARY_MAX_CHARS", "1200"))),
         llm_price_per_1m_input_usd=max(0.0, float(os.getenv("LLM_PRICE_PER_1M_INPUT_USD", "0.27"))),
         llm_price_per_1m_output_usd=max(0.0, float(os.getenv("LLM_PRICE_PER_1M_OUTPUT_USD", "1.10"))),
+        agent_kill_switch=os.getenv("AGENT_KILL_SWITCH", "false").strip().lower() in ("1", "true", "yes"),
     )

@@ -84,6 +84,10 @@ STOP_REASON_MESSAGES: dict[str, str] = {
         "Dạ em đã tạm dừng vì thao tác tra cứu bị lặp lỗi liên tiếp mà không có tiến triển mới. "
         "Anh/chị vui lòng kiểm tra lại thông tin hoặc liên hệ hotline 0909-123-456 giúp em ạ!"
     ),
+    "SERVICE_PAUSED": (
+        "Dạ trợ lý AI hiện đang tạm dừng để bảo trì. "
+        "Anh/chị vui lòng thử lại sau hoặc liên hệ trực tiếp hotline 0909-123-456 giúp em ạ!"
+    ),
 }
 
 
@@ -1255,6 +1259,21 @@ def run_chat_pipeline(
         )
         return reply, trace.summary(stop_reason, settings.llm_model, total_ms, cost=cost_info)
 
+    if getattr(settings, "agent_kill_switch", False):
+        trace.emit(
+            "guardrail",
+            "kill_switch:active",
+            "blocked",
+            parent_id=root_id,
+            output_data={"error_code": "SERVICE_PAUSED"},
+        )
+        return finish(
+            _reply_for_stop_reason("SERVICE_PAUSED"),
+            "SERVICE_PAUSED",
+            "error",
+            validation="kill_switch=active",
+        )
+
     if not settings.has_api_key:
         return finish(
             "Configuration error: missing `LLM_API_KEY` in `restaurant-api/.env`.",
@@ -1350,6 +1369,21 @@ def resume_chat_pipeline(
             output_data=out or None,
         )
         return reply, trace.summary(stop_reason, settings.llm_model, total_ms, cost=cost_info)
+
+    if getattr(settings, "agent_kill_switch", False):
+        trace.emit(
+            "guardrail",
+            "kill_switch:active",
+            "blocked",
+            parent_id=root_id,
+            output_data={"error_code": "SERVICE_PAUSED"},
+        )
+        return finish(
+            _reply_for_stop_reason("SERVICE_PAUSED"),
+            "SERVICE_PAUSED",
+            "error",
+            validation="kill_switch=active",
+        )
 
     if not settings.has_api_key:
         return finish(
