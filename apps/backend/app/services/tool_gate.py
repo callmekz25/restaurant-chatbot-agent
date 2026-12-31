@@ -137,6 +137,7 @@ def authorize_and_execute(
     *,
     delegate_handler: Callable[[str, str], dict[str, Any]] | None = None,
     load_skill_handler: Callable[[Any], dict[str, Any]] | None = None,
+    read_skill_resource_handler: Callable[[Any], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Kiểm tra quyền trước khi thực thi bất kỳ tool call nào từ LLM."""
     # 1. Cổng orchestrator: chỉ cho phép gọi `delegate_agent`.
@@ -183,7 +184,7 @@ def authorize_and_execute(
             )
         return delegate_handler(agent_name, task)
 
-    # 2. Cổng subagent: chỉ cho phép `load_skill` hoặc MCP tool đã được mở khóa.
+    # 2. Cổng subagent: chỉ cho phép `load_skill`, `read_skill_resource` (sau khi nạp skill) hoặc MCP tool đã mở khóa.
     if tool_name == "load_skill":
         if load_skill_handler is None:
             return _deny(
@@ -196,6 +197,59 @@ def authorize_and_execute(
                 retryable=False,
             )
         return load_skill_handler(args)
+
+    if tool_name == "read_skill_resource":
+        if not isinstance(args, dict):
+            return _deny(
+                ctx,
+                tool_name,
+                args,
+                "INVALID_INPUT",
+                "Tham số của `read_skill_resource` phải là JSON object.",
+                "Truyền dạng `{\"skill_name\": \"...\", \"path\": \"references/...\"}`.",
+            )
+        skill_name = str(args.get("skill_name", "")).strip()
+        rel_path = str(args.get("path", "")).strip()
+        if not skill_name or not rel_path:
+            return _deny(
+                ctx,
+                tool_name,
+                args,
+                "INVALID_INPUT",
+                "Thiếu `skill_name` hoặc `path` khi gọi `read_skill_resource`.",
+                "Truyền đầy đủ `skill_name` (skill đã nạp) và `path` trong `references/` hoặc `assets/`.",
+            )
+        if ctx.allowed_skills is not None and skill_name not in ctx.allowed_skills:
+            return _deny(
+                ctx,
+                tool_name,
+                args,
+                "TOOL_NOT_ALLOWED",
+                f"Subagent '{ctx.caller_name}' không có quyền đọc tài nguyên của skill '{skill_name}'.",
+                f"Chỉ đọc tài nguyên thuộc các skill được cấp: {', '.join(sorted(ctx.allowed_skills)) or 'không có'}.",
+                retryable=False,
+            )
+        loaded_skills = ctx.loaded_skills or {}
+        if skill_name not in loaded_skills:
+            return _deny(
+                ctx,
+                tool_name,
+                args,
+                "SKILL_NOT_LOADED",
+                f"Chưa nạp skill '{skill_name}' trước khi đọc tài nguyên '{rel_path}'.",
+                f"Hãy gọi load_skill(skill_name=\"{skill_name}\") trước rồi mới đọc tài nguyên.",
+            )
+        if read_skill_resource_handler is None:
+            return _deny(
+                ctx,
+                tool_name,
+                args,
+                "GATE_MISCONFIGURED",
+                "Chưa đăng ký read_skill_resource handler trong tool gate.",
+                "Báo lỗi cấu hình hệ thống.",
+                retryable=False,
+            )
+        return read_skill_resource_handler(args)
 
     spec = TOOL_MAP.get(tool_name)
     if spec is None:

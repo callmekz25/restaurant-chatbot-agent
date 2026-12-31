@@ -580,16 +580,62 @@ def build_delegate_tool(available_subagents: list[str]) -> dict[str, Any]:
     }
 
 
+def build_read_skill_resource_tool(
+    available_skills: list[str],
+    available_paths: list[str] | None = None,
+) -> dict[str, Any]:
+    """Meta-tool Tầng 3 cho phép subagent đọc file `references/` hoặc `assets/` của skill đã nạp."""
+    path_schema: dict[str, Any] = {
+        "type": "string",
+        "description": "Đường dẫn tương đối bên trong `references/` hoặc `assets/` (vd: references/deposit-and-safety.md).",
+    }
+    if available_paths:
+        path_schema["enum"] = available_paths
+    else:
+        path_schema["minLength"] = 3
+        path_schema["maxLength"] = 200
+    return {
+        "type": "function",
+        "function": {
+            "name": "read_skill_resource",
+            "strict": True,
+            "description": (
+                "Đọc tài liệu tham chiếu hoặc mẫu trả lời (Tầng 3) trong `references/` hoặc `assets/` "
+                "của một skill đã nạp khi thực sự cần chi tiết hoặc template."
+            ),
+            "parameters": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["skill_name", "path"],
+                "properties": {
+                    "skill_name": {
+                        "type": "string",
+                        "enum": available_skills,
+                        "description": "Tên skill đã nạp chứa tài nguyên cần đọc.",
+                    },
+                    "path": path_schema,
+                },
+            },
+        },
+    }
+
+
 def to_openai_tools_for_skills(
     available_skills: list[str],
     active_skills: set[str],
     allowed_tools: set[str] | None = None,
+    available_resources: dict[str, list[str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Trả về `load_skill` (cho các skill được phép) và các MCP tool đã được mở khóa."""
+    """Trả về `load_skill`, `read_skill_resource` (khi skill đã nạp có tài nguyên Tầng 3) và các MCP tool đã mở khóa."""
     tools: list[dict[str, Any]] = []
     if available_skills:
         effect = " và mở khóa các MCP tool thuộc skill đó cho lượt tiếp theo"
         tools.append(_build_loader_tool("load_skill", "skill_name", available_skills, "skill", "skills", effect))
+    if available_resources and active_skills:
+        loaded_with_res = [s for s in available_skills if s in active_skills and available_resources.get(s)]
+        if loaded_with_res:
+            paths = list(dict.fromkeys(p for s in loaded_with_res for p in available_resources.get(s, [])))
+            tools.append(build_read_skill_resource_tool(loaded_with_res, paths))
     for t in TOOL_DEFINITIONS:
         if allowed_tools is None or t["name"] not in allowed_tools:
             continue

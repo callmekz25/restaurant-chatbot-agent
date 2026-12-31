@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from pathlib import Path
 from typing import Any
 
 from app.core.config import BASE_DIR
@@ -98,12 +99,62 @@ def parse_allowed_tools(raw_value: Any) -> list[str]:
     return list(dict.fromkeys(t for t in tokens if t))
 
 
+ALLOWED_SKILL_RESOURCE_DIRS: tuple[str, ...] = ("references", "assets")
+
+
+def _list_skill_subdir_files(skill_dir: Path, subdir: str) -> list[str]:
+    """Liệt kê đường dẫn tương đối các file trong thư mục con của skill (Tier-1 metadata)."""
+    target = skill_dir / subdir
+    if not target.exists() or not target.is_dir():
+        return []
+    return sorted(
+        f"{subdir}/{p.relative_to(target).as_posix()}"
+        for p in target.rglob("*")
+        if p.is_file()
+    )
+
+
 def load_skills() -> dict[str, dict[str, Any]]:
-    """Load skills following `harness/skills/<skill-name>/SKILL.md` and parse `allowed-tools`."""
+    """Load skills following `harness/skills/<skill-name>/SKILL.md`, `allowed-tools`, and Tier-3 resource paths."""
     skills = _load_dir("skills", "*/SKILL.md")
     for doc in skills.values():
         doc["allowed_tools"] = parse_allowed_tools(doc["meta"].get("allowed-tools"))
+        skill_dir = (BASE_DIR / doc["path"]).parent
+        doc["references"] = _list_skill_subdir_files(skill_dir, "references")
+        doc["assets"] = _list_skill_subdir_files(skill_dir, "assets")
+        doc["scripts"] = _list_skill_subdir_files(skill_dir, "scripts")
+        doc["resources"] = doc["references"] + doc["assets"]
     return skills
+
+
+def read_skill_resource(
+    skill_name: str,
+    rel_path: str,
+    skills: dict[str, dict[str, Any]] | None = None,
+) -> tuple[str, str]:
+    """Tier-3 loading: đọc an toàn file trong `references/` hoặc `assets/` của skill (chặn path traversal)."""
+    catalog = skills if skills is not None else load_skills()
+    doc = catalog.get(skill_name)
+    if doc is None:
+        raise FileNotFoundError(f"Không tìm thấy skill '{skill_name}'.")
+
+    normalized = rel_path.strip().replace("\\", "/")
+    parts = [p for p in normalized.split("/") if p]
+    if not normalized or normalized.startswith("/") or ".." in parts:
+        raise PermissionError("Đường dẫn tài nguyên không hợp lệ (chặn path traversal).")
+    if parts[0] not in ALLOWED_SKILL_RESOURCE_DIRS:
+        raise PermissionError(f"Chỉ được đọc tài nguyên trong {ALLOWED_SKILL_RESOURCE_DIRS}.")
+
+    skill_root = (BASE_DIR / doc["path"]).parent.resolve()
+    target = (skill_root / normalized).resolve()
+    try:
+        target.relative_to(skill_root)
+    except ValueError as exc:
+        raise PermissionError("Đường dẫn tài nguyên vượt ra ngoài thư mục skill.") from exc
+    if not target.is_file():
+        raise FileNotFoundError(f"Không tìm thấy tài nguyên '{normalized}' trong skill '{skill_name}'.")
+
+    return normalized, target.read_text(encoding="utf-8")
 
 
 def _format_index(items: dict[str, dict[str, Any]], empty_label: str) -> str:

@@ -19,6 +19,7 @@ from app.core.agent_loader import (
     ROOT_AGENT,
     load_agents,
     load_skills,
+    read_skill_resource,
     render_harness_system_prompt,
     render_harness_template,
 )
@@ -198,9 +199,13 @@ def _build_subagent_system_prompt(
     conversation_id: str,
 ) -> str:
     """Build a subagent's system prompt from `harness/templates/subagent-system-prompt.md`."""
-    skills_index = "\n".join(
-        f"- `{name}`: {doc['meta'].get('description', '')}" for name, doc in allowed_skills.items()
-    ) or "- (No skills)"
+    index_lines: list[str] = []
+    for name, doc in allowed_skills.items():
+        desc = doc["meta"].get("description", "")
+        res_list = doc.get("resources") or []
+        res_note = f" (resources: {', '.join(res_list)})" if res_list else ""
+        index_lines.append(f"- `{name}`: {desc}{res_note}")
+    skills_index = "\n".join(index_lines) or "- (No skills)"
     prompt, _ = render_harness_template(
         "subagent-system-prompt.md",
         {
@@ -240,12 +245,84 @@ def _handle_load_skill(
         return payload, None
 
     unlocked = _skill_tools(name, doc.get("allowed_tools"))
-    payload = {"is_error": False, "skill": name, "unlocked_tools": unlocked, "instructions": doc["body"]}
+    resources = doc.get("resources") or []
+    payload: dict[str, Any] = {
+        "is_error": False,
+        "skill": name,
+        "unlocked_tools": unlocked,
+        "instructions": doc["body"],
+    }
+    if resources:
+        payload["resources"] = resources
     trace.emit(
         "skill", name, "ok", elapsed_ms(t0),
-        step_id=step_id, parent_id=parent_id, input_data=args, output_data={"unlocked_tools": unlocked},
+        step_id=step_id, parent_id=parent_id, input_data=args,
+        output_data={"unlocked_tools": unlocked, "resources": resources},
     )
     return payload, step_id
+
+
+def _handle_read_skill_resource(
+    trace: ExecutionTracer,
+    args: Any,
+    allowed_skills: dict[str, dict[str, Any]],
+    *,
+    parent_id: str | None = None,
+) -> dict[str, Any]:
+    """Handle Tier-3 `read_skill_resource` safely for an already-loaded skill."""
+    skill_name = str(args.get("skill_name", "")).strip() if isinstance(args, dict) else ""
+    rel_path = str(args.get("path", "")).strip() if isinstance(args, dict) else ""
+    t0 = time.perf_counter()
+    step_id = trace.emit(
+        "tool",
+        "read_skill_resource",
+        "running",
+        parent_id=parent_id,
+        input_data={"skill_name": skill_name, "path": rel_path},
+    )
+    try:
+        normalized, content = read_skill_resource(skill_name, rel_path, skills=allowed_skills)
+    except PermissionError as exc:
+        payload = error_payload(
+            "PERMISSION_DENIED",
+            str(exc),
+            "Chỉ đọc file trong `references/` hoặc `assets/` của skill đã nạp.",
+            retryable=False,
+        )
+        trace.emit(
+            "tool", "read_skill_resource", "error", elapsed_ms(t0),
+            step_id=step_id, parent_id=parent_id,
+            input_data={"skill_name": skill_name, "path": rel_path}, output_data=payload,
+        )
+        return payload
+    except FileNotFoundError as exc:
+        available = (allowed_skills.get(skill_name) or {}).get("resources") or []
+        hint = (
+            f"Chọn đúng đường dẫn trong danh sách: {', '.join(available)}."
+            if available
+            else f"Skill '{skill_name}' không có tài nguyên Tầng 3 trong `references/` hoặc `assets/`."
+        )
+        payload = error_payload("NOT_FOUND", str(exc), hint, retryable=bool(available))
+        trace.emit(
+            "tool", "read_skill_resource", "error", elapsed_ms(t0),
+            step_id=step_id, parent_id=parent_id,
+            input_data={"skill_name": skill_name, "path": rel_path}, output_data=payload,
+        )
+        return payload
+
+    payload = {
+        "is_error": False,
+        "skill": skill_name,
+        "path": normalized,
+        "content": content,
+    }
+    trace.emit(
+        "tool", "read_skill_resource", "ok", elapsed_ms(t0),
+        step_id=step_id, parent_id=parent_id,
+        input_data={"skill_name": skill_name, "path": normalized},
+        output_data={"skill": skill_name, "path": normalized, "chars": len(content)},
+    )
+    return payload
 
 
 def _handle_domain_tool(
@@ -343,6 +420,11 @@ def _run_subagent_loop(
         "agent", agent_name, "running", parent_id=parent_id, input_data={"task": task}
     )
     allowed_skills = _agent_allowed_skills(agent_doc, all_skills)
+    available_resources = {
+        name: list(doc.get("resources") or [])
+        for name, doc in allowed_skills.items()
+        if doc.get("resources")
+    }
     loaded_skills: dict[str, str] = {}
     unlocked_tools: set[str] = set(MEMORY_TOOLS) if agent_name in MEMORY_TOOL_AGENTS else set()
     collected_decisions: dict[str, Any] = {}
@@ -374,7 +456,12 @@ def _run_subagent_loop(
             )
             return payload
 
-        tools = to_openai_tools_for_skills(list(allowed_skills), set(loaded_skills), unlocked_tools)
+        tools = to_openai_tools_for_skills(
+            list(allowed_skills),
+            set(loaded_skills),
+            unlocked_tools,
+            available_resources=available_resources,
+        )
         t_llm = time.perf_counter()
         step_name = f"llm:{agent_name}:turn_{turn}"
         llm_step_id = trace.emit("llm", step_name, "running", parent_id=agent_step_id)
@@ -453,6 +540,9 @@ def _run_subagent_loop(
                 unlocked_tools.update(res.get("unlocked_tools") or [])
             return res
 
+        def _read_skill_resource_via_gate(resource_args: Any) -> dict[str, Any]:
+            return _handle_read_skill_resource(trace, resource_args, allowed_skills, parent_id=agent_step_id)
+
         parallel_tool_indices = [
             i
             for i, tc in enumerate(tool_calls)
@@ -497,6 +587,7 @@ def _run_subagent_loop(
                     tool_name,
                     args,
                     load_skill_handler=_load_skill_via_gate,
+                    read_skill_resource_handler=_read_skill_resource_via_gate,
                 )
             if isinstance(result, dict) and result.get("is_error"):
                 sig = f"{tool_name}:{json.dumps(args, ensure_ascii=False, sort_keys=True)}"

@@ -53,6 +53,7 @@ _DOMAIN_ACK_KEYWORDS: dict[str, tuple[str, ...]] = {
 _INTERNAL_NAMES: tuple[str, ...] = (
     "delegate_agent",
     "load_skill",
+    "read_skill_resource",
     "save_user_memory",
     "get_user_memory",
     "search_menu",

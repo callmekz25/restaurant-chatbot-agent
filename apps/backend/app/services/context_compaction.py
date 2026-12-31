@@ -216,6 +216,14 @@ def prune_stale_tool_messages(
                 "unlocked_tools": parsed.get("unlocked_tools") or [],
                 "note": "Đã nạp hướng dẫn skill ở lượt trước.",
             }
+        elif "skill" in parsed and "path" in parsed and "content" in parsed:
+            stub = {
+                "is_error": False,
+                "pruned": True,
+                "skill": parsed.get("skill"),
+                "path": parsed.get("path"),
+                "note": "Đã đọc tài nguyên skill ở lượt trước.",
+            }
         elif "items" in parsed and isinstance(parsed["items"], list):
             stub = {
                 "is_error": False,
