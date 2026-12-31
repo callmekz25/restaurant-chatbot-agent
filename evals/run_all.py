@@ -20,6 +20,7 @@ OFFLINE_TESTS = (
     "evals/test_parallel_subagents.py",
     "evals/test_prompt_injection.py",
     "evals/test_runtime_modes.py",
+    "evals/test_skill_tier3.py",
 )
 
 

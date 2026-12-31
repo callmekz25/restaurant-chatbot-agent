@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +73,8 @@ def main() -> int:
     assert "reservation-guard" not in (agents["restaurant-info-advisor"]["meta"].get("skills") or [])
     print(f"[PASS] A04-1: Tool belt has {len(read_tools)} read / {len(write_tools)} write / {len(memory_tools)} memory tools; only reservation-advisor declares reservation-guard")
 
+    future_dt = f"{(datetime.now() + timedelta(days=2)).strftime('%Y-%m-%d')} 19:00"
+
     # Read-only agent cannot write
     ro_ctx = _make_ctx(
         "subagent",
@@ -85,7 +88,7 @@ def main() -> int:
         "create_reservation",
         {
             "conversation_id": "conv_a04_mode",
-            "date_time": "2026-12-30 19:00",
+            "date_time": future_dt,
             "party_size": 4,
             "area": "quiet",
             "customer_name": "Minh",
@@ -99,7 +102,7 @@ def main() -> int:
     ro_read = authorize_and_execute(
         ro_ctx,
         "check_table_availability",
-        {"date_time": "2026-12-30 19:00", "party_size": 4, "area": "quiet"},
+        {"date_time": future_dt, "party_size": 4, "area": "quiet"},
     )
     assert ro_read["is_error"] is False
     print("[PASS] A04-2: read-only agent blocked on write (PERMISSION_DENIED), allowed on read")
@@ -117,7 +120,7 @@ def main() -> int:
         "create_reservation",
         {
             "conversation_id": "conv_a04_mode",
-            "date_time": "2026-12-30 19:00",
+            "date_time": future_dt,
             "party_size": 4,
             "area": "quiet",
             "customer_name": "Minh",

@@ -10,7 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -242,7 +242,13 @@ def _run_case(case: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_tool_eval() -> dict[str, Any]:
-    cases = [json.loads(line) for line in TASKS_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+    future_date = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")
+    raw_lines = [
+        line.replace("{{FUTURE_DATE}}", future_date).replace("2026-12-30", future_date)
+        for line in TASKS_PATH.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    cases = [json.loads(line) for line in raw_lines]
     results = [_run_case(c) for c in cases]
     passed = sum(1 for r in results if r["passed"])
     summary = {

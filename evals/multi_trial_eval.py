@@ -20,7 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -144,7 +144,7 @@ def _seed_online_fixture(task: dict[str, Any], conv_id: str) -> None:
                 "Anh Minh",
                 "0909123456",
                 "Q1",
-                "2026-12-30 19:00",
+                f"{(datetime.now() + timedelta(days=2)).strftime('%Y-%m-%d')} 19:00",
                 4,
                 "quiet",
                 "[]",
